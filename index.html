@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm - Scanner EVP & Eventos</title>
+<title>Phantasm EVP</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -49,10 +49,7 @@ button:disabled{background:#334444;color:#889999}
 <canvas id="overlay"></canvas>
 <div id="evp-hud">
 <div class="evp-top-row">
-<div class="badges">
-<span class="badge" id="event-type">EVENTO: SILÊNCIO</span>
-<span class="badge" id="match-pct">AFINIDADE: 0%</span>
-</div>
+<div class="badges"><span class="badge" id="event-type">EVENTO: SILÊNCIO</span><span class="badge" id="match-pct">AFINIDADE: 0%</span></div>
 <div id="emoji-display">📡</div>
 </div>
 <div id="evp-text-box"><span class="evp-label">LEITURA AMBIENTAL & EVP:</span><span id="evp-transcript">Aguardando ativação...</span></div>
@@ -62,23 +59,20 @@ button:disabled{background:#334444;color:#889999}
 <canvas id="spectrogram"></canvas>
 <div class="controls">
 <div class="slider-row"><label for="sensitivity">Sensibilidade Silhueta: <span id="sens-val">20%</span></label><input type="range" id="sensitivity" min="5" max="60" value="20"></div>
-<div class="btn-row">
-<button id="start-btn">Iniciar Scanner</button>
-<button id="train-btn" class="train-btn">+ Treinar Som/Palavra</button>
-</div>
+<div class="btn-row"><button id="start-btn">Iniciar Scanner</button><button id="train-btn" class="train-btn">+ Treinar</button></div>
 </div>
 </div>
 <script>
 const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),trainBtn=document.getElementById('train-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),eventType=document.getElementById('event-type'),matchPct=document.getElementById('match-pct'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
-let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,gravandoMolde=false,palavraTreino="",curvaAtual=[],picosEnergia=[],inicioOnda=0,ultimoMatchTime=0,historicoBatidas=[];
+let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,gravandoMolde=false,palavraTreino="",curvaAtual=new Array(),picosEnergia=new Array(),inicioOnda=0,ultimoMatchTime=0,historicoBatidas=new Array();
 
 let moldesPalavras=JSON.parse(localStorage.getItem('phantasm_moldes')||'null')||[
-  {palavra:"AQUI",emoji:"👻",curva:[0.75,0.65,0.40,0.25,0.85,0.95]},
-  {palavra:"SIM",emoji:"🟢",curva:[0.90,0.85,0.88,0.92,0.80,0.75]},
-  {palavra:"NÃO",emoji:"🛑",curva:[0.45,0.65,0.55,0.35,0.25,0.20]},
-  {palavra:"LUZ",emoji:"✨",curva:[0.50,0.30,0.22,0.25,0.85,0.95]},
-  {palavra:"OLHA",emoji:"👁️",curva:[0.40,0.45,0.55,0.70,0.75,0.68]},
-  {palavra:"SAI",emoji:"😠",curva:[0.95,0.85,0.72,0.78,0.88,0.92]}
+{palavra:"AQUI",emoji:"👻",curva:[0.75,0.65,0.40,0.25,0.85,0.95]},
+{palavra:"SIM",emoji:"🟢",curva:[0.90,0.85,0.88,0.92,0.80,0.75]},
+{palavra:"NÃO",emoji:"🛑",curva:[0.45,0.65,0.55,0.35,0.25,0.20]},
+{palavra:"LUZ",emoji:"✨",curva:[0.50,0.30,0.22,0.25,0.85,0.95]},
+{palavra:"OLHA",emoji:"👁️",curva:[0.40,0.45,0.55,0.70,0.75,0.68]},
+{palavra:"SAI",emoji:"😠",curva:[0.95,0.85,0.72,0.78,0.88,0.92]}
 ];
 fpsCounter.textContent=`MOLDES: ${moldesPalavras.length}`;
 
@@ -86,30 +80,23 @@ sensSlider.addEventListener('input',(e)=>{minConfidence=e.target.value/100;sensV
 
 trainBtn.addEventListener('click',()=>{
 if(gravandoMolde)return;
-const nome=prompt("Digite a palavra ou interjeição para treinar (ex: PERTO, [BATIDA], [MIADO]):");
+const nome=prompt("Palavra ou interjeição para treinar (ex: PERTO, [BATIDA]):");
 if(!nome||nome.trim()==="")return;
 palavraTreino=nome.trim().toUpperCase();
-curvaAtual=[];
-gravandoMolde=true;
-trainBtn.classList.add('recording');
+curvaAtual=new Array();gravandoMolde=true;trainBtn.classList.add('recording');
 trainBtn.textContent=`GRAVANDO "${palavraTreino}"...`;
 evpTranscript.textContent=`Emita o som de "${palavraTreino}" agora...`;
-
 setTimeout(()=>{
-gravandoMolde=false;
-trainBtn.classList.remove('recording');
-trainBtn.textContent="+ Treinar Som/Palavra";
+gravandoMolde=false;trainBtn.classList.remove('recording');trainBtn.textContent="+ Treinar";
 if(curvaAtual.length>=3){
 const moldeNorm=normalizarCurva(curvaAtual,6);
 moldesPalavras=moldesPalavras.filter(m=>m.palavra!==palavraTreino);
 moldesPalavras.push({palavra:palavraTreino,emoji:"🎙️",curva:moldeNorm});
 localStorage.setItem('phantasm_moldes',JSON.stringify(moldesPalavras));
 fpsCounter.textContent=`MOLDES: ${moldesPalavras.length}`;
-evpTranscript.textContent=`Molde "${palavraTreino}" salvo com sucesso!`;
-}else{
-evpTranscript.textContent="Som muito curto. Tente novamente.";
-}
-curvaAtual=[];
+evpTranscript.textContent=`Molde "${palavraTreino}" salvo!`;
+}else{evpTranscript.textContent="Som muito curto. Tente novamente.";}
+curvaAtual=new Array();
 },2200);
 });
 
@@ -120,13 +107,11 @@ const aCtx=new(window.AudioContext||window.webkitAudioContext)();
 await aCtx.resume();
 const audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
 iniciarAnalisadorCompleto(aCtx,audioStream);
-
 statusText.textContent="CARREGANDO CÂMERA E IA...";
 const videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
 video.srcObject=videoStream;
 await new Promise((r)=>video.onloadedmetadata=r);
 overlay.width=video.videoWidth;overlay.height=video.videoHeight;
-
 model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO AMBIENTE";
 startBtn.style.display='none';trainBtn.style.display='block';
@@ -135,53 +120,113 @@ detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
 
-function normalizarCurva(arr,tamanho){
-const res=[];
-for(let i=0;i<tamanho;i++){
-const idx=Math.floor((i/tamanho)*arr.length);
-res.push(arr[idx]);
-}
+function normalizarCurva(arr,tam){
+const res=new Array();
+for(let i=0;i<tam;i++)res.push(arr[Math.floor((i/tam)*arr.length)]);
 return res;
 }
 
 function compararComMoldes(curvaCaptada){
 const alvo=normalizarCurva(curvaCaptada,6);
-let melhorMolde=null,menorDistancia=999;
+let melhor=null,menorDist=999;
 for(const m of moldesPalavras){
 let dist=0;
 for(let i=0;i<6;i++)dist+=Math.abs(alvo[i]-m.curva[i]);
-if(dist<menorDistancia){menorDistancia=dist;melhorMolde=m;}
+if(dist<menorDist){menorDist=dist;melhor=m;}
 }
-const afinidade=Math.max(0,Math.min(99,Math.round((1-(menorDistancia/3.5))*100)));
-return{molde:melhorMolde,afinidade};
+const afinidade=Math.max(0,Math.min(99,Math.round((1-(menorDist/3.5))*100)));
+return{molde:melhor,afinidade};
 }
 
-// Classifica interjeições físicas pelo ritmo, duração e textura da onda
 function detectarInterjeicao(duracaoMs,curvaFreq,energias){
 const mediaFreq=curvaFreq.reduce((a,b)=>a+b,0)/curvaFreq.length;
 const maxPico=Math.max(...energias);
-const mediaEnergia=energias.reduce((a,b)=>a+b,0)/energias.length;
-
-// Conta quantas oscilações (pulsos) ocorreram dentro do mesmo som
 let pulsos=0;
 for(let i=1;i<energias.length-1;i++){
 if(energias[i]>energias[i-1]+3&&energias[i]>energias[i+1]+3)pulsos++;
 }
-
-// 1. Estalo seco (muito curto e intenso)
 if(duracaoMs<180&&maxPico>18)return{texto:"[ ESTALO ]",emoji:"💥"};
-
-// 2. Chovendo / Chiado contínuo (longo e estável cobrindo o espectro)
 if(duracaoMs>1600&&pulsos<=2)return{texto:"[ CHOVENDO / CHIADO ]",emoji:"🌧️"};
-
-// 3. Sussurro (energia baixa/suave mas com frequência aguda de sopro)
 if(maxPico<=12&&mediaFreq>0.52&&duracaoMs>=250)return{texto:"[ SUSSURRO ]",emoji:"🤫"};
-
-// 4. Risada (múltiplos pulsos rápidos vocais em sequência)
 if(pulsos>=3&&mediaFreq>0.38&&duracaoMs>=450)return{texto:"[ RISADA ]",emoji:"😂"};
-
-// 5. Passos ou Correndo (batidas graves repetidas em sequência)
 if(mediaFreq<=0.38&&maxPico>12){
 const agora=Date.now();
 historicoBatidas.push(agora);
 historicoBatidas=historicoBatidas.filter(t=>agora-t<2500);
+if(historicoBatidas.length>=4)return{texto:"[ CORRENDO ]",emoji:"🏃"};
+if(historicoBatidas.length>=2)return{texto:"[ PASSOS ]",emoji:"👣"};
+}
+return null;
+}
+
+function iniciarAnalisadorCompleto(aCtx,stream){
+const src=aCtx.createMediaStreamSource(stream);
+const an=aCtx.createAnalyser();
+an.fftSize=1024;src.connect(an);
+const bLen=an.frequencyBinCount,freqArr=new Uint8Array(bLen),waveArr=new Uint8Array(an.fftSize);
+specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||50;
+
+function loopAudio(){
+requestAnimationFrame(loopAudio);
+an.getByteFrequencyData(freqArr);an.getByteTimeDomainData(waveArr);
+let pico=0;
+for(let i=0;i<waveArr.length;i++){const amp=Math.abs(waveArr[i]-128);if(amp>pico)pico=amp;}
+let grave=0,agudo=0;
+for(let i=2;i<35;i++)grave+=freqArr[i];
+for(let i=35;i<180;i++)agudo+=freqArr[i];
+const formatoInst=agudo/(grave+agudo+1);
+
+const w=specCanvas.width,h=specCanvas.height;
+specCtx.drawImage(specCanvas,-2,0);
+specCtx.fillStyle='#020406';specCtx.fillRect(w-2,0,2,h);
+const yOnda=h/2+((waveArr.at(0)-128)/128)*(h/2);
+specCtx.fillStyle=gravandoMolde?'#ffaa00':(pico>10?'#00ffcc':'#336688');
+specCtx.fillRect(w-2,Math.min(h-2,Math.max(0,yOnda)),2,3);
+
+const agora=Date.now();
+if(pico>4){
+if(curvaAtual.length===0)inicioOnda=agora;
+audioPeakActive=true;lastAudioPeakTime=agora;
+curvaAtual.push(formatoInst);picosEnergia.push(pico);
+}else{
+if(!gravandoMolde&&curvaAtual.length>=2&&(agora-ultimoMatchTime>700)){
+const duracao=agora-inicioOnda;
+const interj=detectarInterjeicao(duracao,curvaAtual,picosEnergia);
+const resMolde=compararComMoldes(curvaAtual);
+matchPct.textContent=`AFINIDADE: ${resMolde.afinidade}%`;
+if(resMolde.afinidade>=62&&resMolde.molde){
+ultimoMatchTime=agora;eventType.textContent="EVENTO: VOZ/MOLDE";
+emojiDisplay.textContent=resMolde.molde.emoji;
+evpTranscript.textContent=`"${resMolde.molde.palavra}" (${resMolde.afinidade}%)`;
+}else if(interj){
+ultimoMatchTime=agora;eventType.textContent="EVENTO: AMBIENTE";
+emojiDisplay.textContent=interj.emoji;evpTranscript.textContent=interj.texto;
+}
+curvaAtual=new Array();picosEnergia=new Array();
+}else if(curvaAtual.length>0&&agora-lastAudioPeakTime>300){
+curvaAtual=new Array();picosEnergia=new Array();
+}
+if(agora-lastAudioPeakTime>900)audioPeakActive=false;
+}
+}
+loopAudio();
+}
+
+async function detectFrame(){
+if(!isRunning)return;
+const preds=await model.detect(video,5,minConfidence);
+ctx.clearRect(0,0,overlay.width,overlay.height);
+let found=false;
+preds.forEach(p=>{
+if(p.class==='person'){
+found=true;const[x,y,w,h]=p.bbox,sc=Math.round(p.score*100),c=audioPeakActive?'#ff0055':'#00ffcc';
+ctx.strokeStyle=c;ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
+ctx.fillStyle=c;ctx.font='bold 14px monospace';ctx.fillText(`SILHUETA [${sc}%]`,x,y>20?y-6:y+16);
+}
+});
+if(found&&audioPeakActive){syncAlert.style.display='block';emojiDisplay.textContent='⚡';}else syncAlert.style.display='none';
+requestAnimationFrame(detectFrame);
+}
+</script>
+</body>
+</html>
