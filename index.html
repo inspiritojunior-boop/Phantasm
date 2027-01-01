@@ -1,3 +1,169 @@
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Scanner de Pareidolia - Phantasm</title>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: monospace; }
+    body { background-color: #05080a; color: #00ffcc; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    header { padding: 10px; background: #0a1118; border-bottom: 1px solid #00ffcc44; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff3333; display: inline-block; margin-right: 5px; }
+    .status-dot.active { background: #00ffcc; box-shadow: 0 0 8px #00ffcc; }
+    #viewport { position: relative; flex: 1; width: 100%; background: #000; display: flex; justify-content: center; align-items: center; overflow: hidden; }
+    video { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: contrast(135%) grayscale(60%); }
+    canvas#overlay { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: 2; pointer-events: none; }
+    #sync-alert { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); background: rgba(255, 0, 85, 0.85); color: #fff; padding: 6px 14px; border-radius: 4px; font-weight: bold; font-size: 13px; z-index: 3; display: none; border: 1px solid #fff; }
+    #bottom-panel { background: #0a1118; border-top: 1px solid #00ffcc44; padding: 10px; z-index: 4; }
+    canvas#spectrogram { width: 100%; height: 80px; background: #020406; border: 1px solid #00ffcc33; display: block; margin-bottom: 10px; }
+    .controls { display: flex; flex-direction: column; gap: 8px; }
+    .slider-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    input[type="range"] { width: 55%; accent-color: #00ffcc; }
+    button { background: #00ffcc; color: #05080a; border: none; padding: 12px; font-weight: bold; font-size: 14px; border-radius: 4px; cursor: pointer; text-transform: uppercase; }
+    button:disabled { background: #334444; color: #889999; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO INÍCIO</span></div>
+    <div id="fps-counter">IA: OFF</div>
+  </header>
+  <div id="viewport">
+    <div id="sync-alert">⚡ ANOMALIA SINCRONIZADA</div>
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+  </div>
+  <div id="bottom-panel">
+    <canvas id="spectrogram"></canvas>
+    <div class="controls">
+      <div class="slider-row">
+        <label for="sensitivity">Sensibilidade: <span id="sens-val">20%</span></label>
+        <input type="range" id="sensitivity" min="5" max="60" value="20">
+      </div>
+      <button id="start-btn">Iniciar Scanner</button>
+    </div>
+  </div>
+  <script>
+    const video = document.getElementById('webcam');
+    const overlay = document.getElementById('overlay');
+    const ctx = overlay.getContext('2d');
+    const specCanvas = document.getElementById('spectrogram');
+    const specCtx = specCanvas.getContext('2d');
+    const startBtn = document.getElementById('start-btn');
+    const sensSlider = document.getElementById('sensitivity');
+    const sensVal = document.getElementById('sens-val');
+    const statusLed = document.getElementById('status-led');
+    const statusText = document.getElementById('status-text');
+    const fpsCounter = document.getElementById('fps-counter');
+    const syncAlert = document.getElementById('sync-alert');
 
+    let model = null;
+    let isRunning = false;
+    let minConfidence = 0.20;
+    let audioPeakActive = false;
+    let lastAudioPeakTime = 0;
+
+    sensSlider.addEventListener('input', (e) => {
+      minConfidence = e.target.value / 100;
+      sensVal.textContent = e.target.value + '%';
+    });
+
+    startBtn.addEventListener('click', async () => {
+      startBtn.disabled = true;
+      statusText.textContent = "CARREGANDO IA...";
+      try {
+        model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        });
+        video.srcObject = stream;
+        await new Promise((resolve) => video.onloadedmetadata = resolve);
+        overlay.width = video.videoWidth;
+        overlay.height = video.videoHeight;
+        setupAudio(stream);
+        isRunning = true;
+        statusLed.classList.add('active');
+        statusText.textContent = "ESCANEANDO";
+        startBtn.style.display = 'none';
+        detectFrame();
+      } catch (err) {
+        alert("Erro: " + err.message);
+        startBtn.disabled = false;
+        statusText.textContent = "ERRO";
+      }
+    });
+
+    function setupAudio(stream) {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+      specCanvas.width = specCanvas.offsetWidth;
+      specCanvas.height = specCanvas.offsetHeight;
+
+      function drawSpectrogram() {
+        if (!isRunning) return;
+        requestAnimationFrame(drawSpectrogram);
+        analyser.getByteFrequencyData(dataArray);
+        const imgData = specCtx.getImageData(1, 0, specCanvas.width - 1, specCanvas.height);
+        specCtx.putImageData(imgData, 0, 0);
+        let vocalBandEnergy = 0;
+        const sliceHeight = specCanvas.height / bufferLength;
+
+        for (let i = 0; i < bufferLength; i++) {
+          const val = dataArray[i];
+          if (i >= 4 && i <= 40) vocalBandEnergy += val;
+          const hue = 180 - (val / 255) * 180;
+          const lightness = (val / 255) * 60;
+          specCtx.fillStyle = `hsl(${hue}, 100%, ${lightness}%)`;
+          specCtx.fillRect(specCanvas.width - 1, specCanvas.height - (i * sliceHeight), 1, sliceHeight + 1);
+        }
+
+        const avgVocal = vocalBandEnergy / 36;
+        if (avgVocal > 65) {
+          audioPeakActive = true;
+          lastAudioPeakTime = Date.now();
+        } else if (Date.now() - lastAudioPeakTime > 1000) {
+          audioPeakActive = false;
+        }
+      }
+      drawSpectrogram();
+    }
+
+    async function detectFrame() {
+      if (!isRunning) return;
+      const startTime = performance.now();
+      const predictions = await model.detect(video, 5, minConfidence);
+      const endTime = performance.now();
+      fpsCounter.textContent = Math.round(1000 / (endTime - startTime)) + ' FPS';
+
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      let silhouetteFound = false;
+
+      predictions.forEach(pred => {
+        if (pred.class === 'person') {
+          silhouetteFound = true;
+          const [x, y, width, height] = pred.bbox;
+          const scorePct = Math.round(pred.score * 100);
+          const color = audioPeakActive ? '#ff0055' : '#00ffcc';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x, y, width, height);
+          ctx.fillStyle = color;
+          ctx.font = 'bold 14px monospace';
+          ctx.fillText(`SILHUETA [${scorePct}%]`, x, y > 20 ? y - 6 : y + 16);
+        }
+      });
+
+      syncAlert.style.display = (silhouetteFound && audioPeakActive) ? 'block' : 'none';
+      requestAnimationFrame(detectFrame);
+    }
+  </script>
+</body>
+</html>
