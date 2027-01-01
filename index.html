@@ -219,33 +219,60 @@ fala.onerror=()=>{falandoEVP=false;};
 window.speechSynthesis.speak(fala);
 }
 
+let recAtivo=null,timerMicPergunta=null;
 askBtn.addEventListener('click',()=>{
+if(recAtivo){
+try{recAtivo.stop();}catch(e){}
+return;
+}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR){
 const p=prompt("Digite sua pergunta para o ambiente:");
 if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
 return;
 }
-askBtn.textContent="🔴 FALE AGORA...";
+
+askBtn.textContent="🔴 OUVINDO (4s)...";
 questionBar.style.display='block';
-questionText.textContent="Ouvindo sua voz...";
+questionText.textContent="Fale perto do microfone...";
 evpTranscript.innerHTML=`<span class="evp-word">🎙️ Fale sua pergunta agora...</span>`;
 
 const rec=new SR();
+recAtivo=rec;
 rec.lang='pt-BR';
-rec.interimResults=false;
-rec.maxAlternatives=1;
+rec.continuous=false;
+rec.interimResults=true;
+let textoCaptado="";
 
 rec.onresult=(e)=>{
-const fala=e.results.at(0).at(0).transcript;
-iniciarLeituraPergunta(fala);
+for(let i=e.resultIndex;i<e.results.length;i++){
+textoCaptado+=e.results.at(i).at(0).transcript;
+}
+questionText.textContent=`"${textoCaptado}"`;
 };
-rec.onerror=()=>{
+
+const finalizarEscuta=()=>{
+clearTimeout(timerMicPergunta);
+recAtivo=null;
+if(textoCaptado.trim()!==""){
+iniciarLeituraPergunta(textoCaptado.trim());
+}else{
 askBtn.textContent="🎙️ PERGUNTAR";
-const p=prompt("Microfone ocupado. Digite sua pergunta aqui:");
+const p=prompt("Microfone ocupado. Digite sua pergunta:");
 if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
+else{questionBar.style.display='none';evpTranscript.textContent="Monitorando espectro cromático...";}
+}
 };
-try{rec.start();}catch(e){
+
+rec.onerror=finalizarEscuta;
+rec.onend=finalizarEscuta;
+
+try{
+rec.start();
+timerMicPergunta=setTimeout(()=>{try{rec.stop();}catch(e){finalizarEscuta();}},4500);
+}catch(e){
+recAtivo=null;
+askBtn.textContent="🎙️ PERGUNTAR";
 const p=prompt("Digite sua pergunta:");
 if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
 }
@@ -293,7 +320,7 @@ falarTextoEVP(textoIA);
 }else{throw new Error("Sem retorno da IA");}
 }catch(e){
 const fallback=nivelCromatico>=4?"Saia daqui agora!":"Estou aqui perto de você.";
-evpTranscript.innerHTML=`${corNoMomento} (${e.message}):<br><span class="evp-word">"${fallback}"</span>`;
+evpTranscript.innerHTML=`${corNoMomento}:<br><span class="evp-word">"${fallback}"</span>`;
 falarTextoEVP(fallback);
 }
 }
