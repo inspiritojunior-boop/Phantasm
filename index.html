@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Scanner Completo</title>
+<title>Phantasm EVP - Voz IA & Presença Estranha</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -23,7 +23,7 @@ header{padding:6px 8px;background:#0a1118;border-bottom:1px solid #00ffcc44;disp
 video{position:absolute;width:100%;height:100%;object-fit:cover;filter:contrast(135%) grayscale(60%)}
 canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none}
 #flash-fx{position:absolute;inset:0;background:#fff;opacity:0;z-index:5;pointer-events:none;transition:opacity 0.15s}
-#sync-alert{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(255,0,85,0.85);color:#fff;padding:4px 10px;border-radius:4px;font-weight:bold;font-size:11px;z-index:3;display:none;border:1px solid #fff;white-space:nowrap}
+#sync-alert{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(255,102,0,0.9);color:#fff;padding:4px 10px;border-radius:4px;font-weight:bold;font-size:11px;z-index:3;display:none;border:1px solid #fff;white-space:nowrap}
 #evp-hud{position:absolute;bottom:8px;left:8px;right:8px;background:rgba(5,12,18,0.92);border:1px solid #00ffcc55;border-radius:6px;padding:7px;z-index:3;display:flex;flex-direction:column;gap:4px}
 .evp-top-row{display:flex;justify-content:space-between;align-items:center}
 .badges{display:flex;gap:4px;font-size:9px;align-items:center;flex-wrap:wrap}
@@ -58,7 +58,7 @@ button:disabled{background:#334444;color:#889999}
 </header>
 <div id="viewport">
 <div id="flash-fx"></div>
-<div id="sync-alert">⚡ FORMA + SOM SINCRONIZADO</div>
+<div id="sync-alert">⚠️ SINAL DE PRESENÇA + SOM</div>
 <video id="webcam" autoplay playsinline muted></video>
 <canvas id="overlay"></canvas>
 <div id="evp-hud">
@@ -70,7 +70,7 @@ button:disabled{background:#334444;color:#889999}
 <div id="emoji-display">📡</div>
 </div>
 <div id="evp-text-box">
-<span class="evp-label">EVENTO ACÚSTICO & PAREIDOLIA IA (TEMPO REAL):</span>
+<span class="evp-label">EVENTO ACÚSTICO & VOZ EVP DA IA (TEMPO REAL):</span>
 <div id="evp-transcript">Conecte a chave da IA e inicie o scanner...</div>
 </div>
 </div>
@@ -90,7 +90,7 @@ button:disabled{background:#334444;color:#889999}
 <script>
 const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),aiKeyBtn=document.getElementById('ai-key-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),audioSlider=document.getElementById('audio-sens'),audioVal=document.getElementById('audio-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),bioTag=document.getElementById('bio-tag'),sub20Hz=document.getElementById('sub20-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx');
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
-let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array();
+let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array(),falandoEVP=false;
 
 let geminiKey=localStorage.getItem('phantasm_gemini_key')||"";
 if(geminiKey){aiKeyBtn.textContent="🔑 IA: CONECTADA";aiKeyBtn.classList.add('ai-ready');}
@@ -141,11 +141,11 @@ sCtx.filter='none';
 sCtx.drawImage(overlay,0,0,snapC.width,snapC.height);
 sCtx.fillStyle='rgba(5, 12, 18, 0.88)';
 sCtx.fillRect(0,snapC.height-54,snapC.width,54);
-sCtx.strokeStyle='#00ffcc';sCtx.lineWidth=2;
+sCtx.strokeStyle='#ff6600';sCtx.lineWidth=2;
 sCtx.strokeRect(0,snapC.height-54,snapC.width,54);
 const agora=new Date();
 const dataHora=agora.toLocaleDateString('pt-BR')+' '+agora.toLocaleTimeString('pt-BR');
-sCtx.fillStyle='#00ffcc';sCtx.font='bold 11px monospace';
+sCtx.fillStyle='#ff9900';sCtx.font='bold 11px monospace';
 sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${sub20Hz.textContent}`,10,snapC.height-34);
 sCtx.fillStyle='#ffffff';sCtx.font='bold 12px monospace';
 sCtx.fillText(`${evpTranscript.innerText.replace(/\n/g,' ')} ${emojiDisplay.textContent}`,10,snapC.height-12);
@@ -154,6 +154,22 @@ link.download=`phantasm_${origem.toLowerCase()}_${Date.now()}.png`;
 link.href=snapC.toDataURL('image/png');
 link.click();
 totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
+}
+
+function falarTextoEVP(frase){
+if(!sonarAtivo||!window.speechSynthesis)return;
+const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️]/g,'').trim();
+if(!limpo)return;
+window.speechSynthesis.cancel();
+const fala=new SpeechSynthesisUtterance(limpo);
+fala.lang='pt-BR';
+fala.pitch=0.65;
+fala.rate=0.85;
+fala.volume=1.0;
+fala.onstart=()=>{falandoEVP=true;};
+fala.onend=()=>{setTimeout(()=>{falandoEVP=false;},700);};
+fala.onerror=()=>{falandoEVP=false;};
+window.speechSynthesis.speak(fala);
 }
 
 async function interpretarMesclaComIA(origemSom,subInfo,fonemasBrutos){
@@ -172,6 +188,7 @@ const json=await resp.json();
 const textoIA=json?.candidates?.[0]?.content?.parts?.[0]?.text;
 if(textoIA){
 evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">EVP IA: ${textoIA.trim()}</span>`;
+falarTextoEVP(textoIA);
 }
 }catch(e){
 evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">ONDA: [${fonemasBrutos}]</span>`;
@@ -184,7 +201,10 @@ sonarBtn.addEventListener('click',()=>{
 sonarAtivo=!sonarAtivo;
 sonarBtn.textContent=sonarAtivo?"🔊 SOM: ON":"🔇 SOM: OFF";
 sonarBtn.classList.toggle('ai-ready',sonarAtivo);
-if(!sonarAtivo&&gainSonar)gainSonar.gain.value=0;
+if(!sonarAtivo){
+if(gainSonar)gainSonar.gain.value=0;
+if(window.speechSynthesis)window.speechSynthesis.cancel();
+}
 });
 
 function iniciarRetornoSonoro(aCtx){
@@ -199,11 +219,14 @@ oscSonar.start();
 }
 
 function modularRetornoSonoro(pico,hz,sub20){
-if(!sonarAtivo||!gainSonar||!oscSonar)return;
+if(!sonarAtivo||!gainSonar||!oscSonar||falandoEVP){
+if(gainSonar)gainSonar.gain.setTargetAtTime(0,0,0.05);
+return;
+}
 if(pico>=limiarAudio){
 const freqAlvo=Math.min(950,Math.max(110,(hz*0.35)+(sub20*2)));
 oscSonar.frequency.setTargetAtTime(freqAlvo,0,0.04);
-gainSonar.gain.setTargetAtTime(Math.min(0.12,(pico/100)*0.12),0,0.03);
+gainSonar.gain.setTargetAtTime(Math.min(0.09,(pico/100)*0.09),0,0.03);
 }else{
 gainSonar.gain.setTargetAtTime(0,0,0.08);
 }
@@ -234,9 +257,9 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • SONAR ATIVO";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • VOZ ATIVA";
 startBtn.style.display='none';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="Escutando animais, ambiente e infrassom (-20Hz)...";
+evpTranscript.textContent="Escutando presença, animais e infrassom (-20Hz)...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
@@ -247,6 +270,7 @@ if(!SR)return;
 const rec=new SR();
 rec.lang='pt-BR';rec.continuous=true;rec.interimResults=true;
 rec.onresult=(e)=>{
+if(falandoEVP)return;
 let t='';
 for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;
 if(t.trim()!==''){vozLivreAtiva=t.trim();tempoUltimaVoz=Date.now();}
@@ -332,17 +356,17 @@ const w=specCanvas.width,h=specCanvas.height;
 specCtx.drawImage(specCanvas,-2,0);
 specCtx.fillStyle='#020406';specCtx.fillRect(w-2,0,2,h);
 const yOnda=h/2+(((waveArr.at(0)-128)*ganhoVisual)/128)*(h/2);
-specCtx.fillStyle=sub20Val>45?'#aa00ff':(pico>=limiarAudio?'#00ffcc':'#336688');
+specCtx.fillStyle=sub20Val>45?'#aa00ff':(pico>=limiarAudio&&!falandoEVP?'#00ffcc':'#336688');
 specCtx.fillRect(w-2,Math.min(h-2,Math.max(0,yOnda)),2,3);
 
 const agora=Date.now();
-if(pico>=limiarAudio){
+if(pico>=limiarAudio&&!falandoEVP){
 if(curvaFreq.length===0){inicioOnda=agora;historicoPitch=new Array();picosSub20=new Array();}
 audioPeakActive=true;lastAudioPeakTime=agora;
 curvaFreq.push(perfilInst);picosEnergia.push(pico);picosSub20.push(sub20Val);
 if(picoHz>0)historicoPitch.push(picoHz);
 }else{
-if(curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
+if(!falandoEVP&&curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
 const duracao=agora-inicioOnda;
 historicoPitch.sort((a,b)=>a-b);
 const hzDominante=historicoPitch.length>0?historicoPitch[Math.floor(historicoPitch.length/2)]:300;
@@ -405,27 +429,39 @@ if(!isRunning)return;
 procCtx.drawImage(video,0,0,procCanvas.width,procCanvas.height);
 const preds=await model.detect(video,5,minConfidence);
 ctx.clearRect(0,0,overlay.width,overlay.height);
-let found=false,humanoDetectado=false;
+let found=false,presencaDetectada=false;
+const pulsoPisca=(Math.floor(Date.now()/180)%2===0);
 
 preds.forEach(p=>{
-const isHumano=(p.class==='person');
+const isPresenca=(p.class==='person');
 const isAnimal=animaisLista.includes(p.class);
-if(isHumano||isAnimal){
+if(isPresenca||isAnimal){
 found=true;
-if(isHumano)humanoDetectado=true;
+if(isPresenca)presencaDetectada=true;
 const[x,y,w,h]=p.bbox,sc=Math.round(p.score*100);
-const rotulo=isHumano?'HUMANO':'ANIMAL';
-const cor=audioPeakActive?'#ff0055':(isHumano?'#00ffcc':'#ffaa00');
+const rotulo=isPresenca?'PRESENÇA ESTRANHA':'ANIMAL';
+const corLaranja=pulsoPisca?'#ff6600':'#ffbb00';
+const cor=isPresenca?corLaranja:'#00ffcc';
+
 desenharEsbocoContorno(x,y,w,h,cor);
-ctx.strokeStyle=cor;ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.strokeRect(x,y,w,h);ctx.setLineDash([]);
-ctx.fillStyle=cor;ctx.font='bold 13px monospace';
-ctx.fillText(`${rotulo} [${sc}%]`,x,y>20?y-6:y+16);
+
+// Quadrado piscante em laranja intenso para Presença Estranha
+ctx.strokeStyle=cor;
+ctx.lineWidth=isPresenca?(pulsoPisca?3.5:1.5):2;
+if(!isPresenca)ctx.setLineDash([4,4]);
+ctx.strokeRect(x,y,w,h);
+ctx.setLineDash([]);
+
+// Etiqueta destacada
+ctx.fillStyle=cor;
+ctx.font='bold 13px monospace';
+ctx.fillText(`⚠️ ${rotulo} [${sc}%]`,x,y>20?y-6:y+16);
 }
 });
 
-if(humanoDetectado&&poseDetector){
+if(presencaDetectada&&poseDetector){
 const poses=await poseDetector.estimatePoses(video);
-desenharEsqueleto(poses,audioPeakActive?'#ff0055':'#00ffcc');
+desenharEsqueleto(poses,pulsoPisca?'#ff6600':'#ffbb00');
 }
 
 if(found&&audioPeakActive){
