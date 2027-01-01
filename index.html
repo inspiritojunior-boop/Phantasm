@@ -115,18 +115,18 @@ const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext(
 let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,falandoEVP=false;
 let nivelCromatico=1,luzBaseFrame=null,gravandoPergunta=false;
 let globalAudioCtx=null,globalAudioStream=null;
-let freqAMAtual=530,varrendoPorPergunta=false,estacaoTravada=false;
+let freqFMAtual=88.1,varrendoPorPergunta=false,estacaoTravada=false;
 
 const radioPlayer=new Audio();
 radioPlayer.preload="auto";
 
 let listaEstacoesReais=[
-{nome:"CBN São Paulo",freq:"780",url:"https://streamtheworld.com"},
-{nome:"BandNews FM/AM",freq:"840",url:"https://streamtheworld.com"},
-{nome:"Rádio Bandeirantes",freq:"860",url:"https://streamtheworld.com"},
-{nome:"Jovem Pan News",freq:"620",url:"https://streamtheworld.com"},
-{nome:"Rádio Itatiaia",freq:"610",url:"https://brasilstream.com.br"},
-{nome:"Rádio Globo",freq:"1220",url:"https://streamtheworld.com"}
+{nome:"CBN São Paulo FM",freq:"90.5",url:"https://streamtheworld.com"},
+{nome:"BandNews FM",freq:"96.9",url:"https://streamtheworld.com"},
+{nome:"Rádio Bandeirantes FM",freq:"90.9",url:"https://streamtheworld.com"},
+{nome:"Jovem Pan News FM",freq:"100.9",url:"https://streamtheworld.com"},
+{nome:"Rádio Itatiaia FM",freq:"95.7",url:"https://brasilstream.com.br"},
+{nome:"Rádio Globo FM",freq:"98.1",url:"https://streamtheworld.com"}
 ];
 
 async function carregarEstacoesReaisAoVivo(){
@@ -140,7 +140,7 @@ const validas=dados.filter(s=>s.url_resolved&&s.url_resolved.startsWith('https:/
 if(validas.length>=6){
 listaEstacoesReais=validas.slice(0,25).map((s,idx)=>({
 nome:s.name.trim().slice(0,22),
-freq:String(540+(idx*45)),
+freq:(88.1+(idx*0.8)).toFixed(1),
 url:s.url_resolved
 }));
 break;
@@ -234,7 +234,7 @@ falandoEVP=true;
 const fila=[...listaEstacoesReais].sort(()=>Math.random()-0.5);
 let tocadas=0;
 let palavrasColetadas=new Array();
-questionText.textContent="Coletando ~3 palavras de cada estação online...";
+questionText.textContent="Coletando 2 palavras rápidas de cada FM online...";
 
 function proximoSalto(){
 if(!varrendoPorPergunta)return;
@@ -245,17 +245,17 @@ falandoEVP=false;
 pararRadio();
 if(noiseGain)noiseGain.gain.setTargetAtTime(0.002,0,0.05);
 amDial.style.background="#111a22";
-questionText.textContent="Coleta concluída! Toque em PERGUNTAR para nova busca.";
+questionText.textContent="Coleta FM concluída! Toque em PERGUNTAR para nova busca.";
 return;
 }
 
 const estacao=fila.shift();
-freqAMAtual=Number(estacao.freq);
-amDial.textContent=`📻 AM ${estacao.freq} kHz [${estacao.nome}]`;
+freqFMAtual=Number(estacao.freq);
+amDial.textContent=`📻 FM ${estacao.freq} MHz [${estacao.nome}]`;
 amDial.style.background="#004466";
 
 if(sonarAtivo){
-if(noiseGain)noiseGain.gain.setTargetAtTime(0.008,0,0.02);
+if(noiseGain)noiseGain.gain.setTargetAtTime(0.006,0,0.02);
 try{
 radioPlayer.src=estacao.url;
 radioPlayer.muted=false;
@@ -264,14 +264,14 @@ const prom=radioPlayer.play();
 if(prom!==undefined){
 prom.then(()=>{
 tocadas++;
-palavrasColetadas.push(`[${estacao.freq}kHz: ${estacao.nome} 🔊]`);
-evpTranscript.innerHTML=`NO AR (${tocadas}/5):<br><span class="evp-word">${palavrasColetadas.join(" • ")}</span>`;
-setTimeout(proximoSalto,1400);
+palavrasColetadas.push(`[${estacao.freq}MHz: ${estacao.nome} 🔊]`);
+evpTranscript.innerHTML=`NO AR FM (${tocadas}/5):<br><span class="evp-word">${palavrasColetadas.join(" • ")}</span>`;
+setTimeout(proximoSalto,900);
 }).catch(()=>{
-setTimeout(proximoSalto,120);
+setTimeout(proximoSalto,100);
 });
 }
-}catch(e){setTimeout(proximoSalto,120);}
+}catch(e){setTimeout(proximoSalto,100);}
 }
 }
 
