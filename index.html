@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Gatilho Rápido</title>
+<title>Phantasm EVP - Detector Cromático K-II</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -24,31 +24,35 @@ video{position:absolute;width:100%;height:100%;object-fit:cover;filter:contrast(
 canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none}
 #flash-fx{position:absolute;inset:0;background:#fff;opacity:0;z-index:5;pointer-events:none;transition:opacity 0.15s}
 #sync-alert{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(255,102,0,0.9);color:#fff;padding:4px 10px;border-radius:4px;font-weight:bold;font-size:11px;z-index:3;display:none;border:1px solid #fff;white-space:nowrap}
-#evp-hud{position:absolute;bottom:8px;left:8px;right:8px;background:rgba(5,12,18,0.92);border:1px solid #00ffcc55;border-radius:6px;padding:7px;z-index:3;display:flex;flex-direction:column;gap:4px}
+#emf-bar{display:flex;gap:4px;align-items:center;background:#020508;padding:4px 6px;border-radius:4px;border:1px solid #ffffff22}
+.led{flex:1;height:10px;border-radius:2px;background:#151c24;transition:0.1s}
+.led.on-1{background:#00ff66;box-shadow:0 0 8px #00ff66}
+.led.on-2{background:#aaff00;box-shadow:0 0 8px #aaff00}
+.led.on-3{background:#ffaa00;box-shadow:0 0 8px #ffaa00}
+.led.on-4{background:#ff3300;box-shadow:0 0 10px #ff3300}
+.led.on-5{background:#ff00aa;box-shadow:0 0 12px #ff00aa}
+#evp-hud{position:absolute;bottom:8px;left:8px;right:8px;background:rgba(5,12,18,0.92);border:1px solid #00ffcc55;border-radius:6px;padding:7px;z-index:3;display:flex;flex-direction:column;gap:5px}
 .evp-top-row{display:flex;justify-content:space-between;align-items:center}
 .badges{display:flex;gap:4px;font-size:9px;align-items:center;flex-wrap:wrap}
 .badge{padding:2px 5px;border-radius:3px;background:#111a22;border:1px solid #00ffcc44;color:#00ffcc}
 .badge.sub{border-color:#aa00ff;color:#dd88ff}
-.badge.anim{border-color:#ffaa00;color:#ffcc55}
-#emoji-display{font-size:24px;line-height:1}
+#emoji-display{font-size:22px;line-height:1}
 #question-bar{background:#160c24;border:1px solid #aa00ff66;padding:4px 7px;border-radius:4px;font-size:11px;color:#e0aaff;display:none}
-#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:5px 7px;border-radius:4px;min-height:48px;font-size:12px;color:#fff;line-height:1.35}
+#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:5px 7px;border-radius:4px;min-height:46px;font-size:12px;color:#fff;line-height:1.35}
 .evp-label{font-size:9px;color:#00ffccaa;display:block;margin-bottom:2px}
 .evp-word{color:#00ffcc;font-weight:bold;font-size:13px}
 #bottom-panel{background:#0a1118;border-top:1px solid #00ffcc44;padding:6px 10px;z-index:4}
-canvas#spectrogram{width:100%;height:34px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:6px}
+canvas#spectrogram{width:100%;height:32px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:6px}
 .controls{display:flex;flex-direction:column;gap:4px}
 .slider-row{display:flex;justify-content:space-between;align-items:center;font-size:10px}
 input[type="range"]{width:52%;accent-color:#00ffcc}
 .btn-row{display:flex;gap:5px;margin-top:2px}
 button.act-btn{flex:1;background:#00ffcc;color:#05080a;border:none;padding:9px 4px;font-weight:bold;font-size:10px;border-radius:4px;cursor:pointer;text-transform:uppercase}
 button.ask-btn{background:#9900ff;color:#fff;display:none}
-button.ask-btn.listening{background:#ff0055;animation:pulse 1s infinite}
 button.cam-btn{background:#0099ff;color:#fff;display:none}
 button.mode-btn{background:#223344;color:#00ffcc;border:1px solid #00ffcc55;display:none}
 button.mode-btn.auto-on{background:#ff6600;color:#fff;border-color:#fff}
 button:disabled{background:#334444;color:#889999}
-@keyframes pulse{0%{opacity:1}50%{opacity:0.6}100%{opacity:1}}
 </style>
 </head>
 <body>
@@ -66,16 +70,23 @@ button:disabled{background:#334444;color:#889999}
 <video id="webcam" autoplay playsinline muted></video>
 <canvas id="overlay"></canvas>
 <div id="evp-hud">
+<div id="emf-bar" title="Escala Cromática de Energia">
+<div class="led" id="led-1"></div>
+<div class="led" id="led-2"></div>
+<div class="led" id="led-3"></div>
+<div class="led" id="led-4"></div>
+<div class="led" id="led-5"></div>
+</div>
 <div class="evp-top-row">
 <div class="badges">
 <span class="badge sub" id="sub20-hz">-20Hz: 0</span>
-<span class="badge anim" id="bio-tag">FONTE: SILÊNCIO</span>
+<span class="badge" id="aura-tag">ENERGIA: NEUTRA</span>
 </div>
 <div id="emoji-display">📡</div>
 </div>
 <div id="question-bar">❓ PERGUNTA: <span id="question-text">...</span></div>
 <div id="evp-text-box">
-<span class="evp-label">EVENTO ACÚSTICO & RESPOSTA EVP DA IA:</span>
+<span class="evp-label">LEITURA CROMÁTICA & RESPOSTA EVP DA IA:</span>
 <div id="evp-transcript">Conecte a chave da IA e inicie o scanner...</div>
 </div>
 </div>
@@ -94,12 +105,11 @@ button:disabled{background:#334444;color:#889999}
 </div>
 </div>
 <script>
-const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),askBtn=document.getElementById('ask-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),aiKeyBtn=document.getElementById('ai-key-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),audioSlider=document.getElementById('audio-sens'),audioVal=document.getElementById('audio-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),bioTag=document.getElementById('bio-tag'),sub20Hz=document.getElementById('sub20-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx'),questionBar=document.getElementById('question-bar'),questionText=document.getElementById('question-text');
+const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),askBtn=document.getElementById('ask-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),aiKeyBtn=document.getElementById('ai-key-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),audioSlider=document.getElementById('audio-sens'),audioVal=document.getElementById('audio-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),auraTag=document.getElementById('aura-tag'),sub20Hz=document.getElementById('sub20-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx'),questionBar=document.getElementById('question-bar'),questionText=document.getElementById('question-text');
+const leds=[document.getElementById('led-1'),document.getElementById('led-2'),document.getElementById('led-3'),document.getElementById('led-4'),document.getElementById('led-5')];
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
-let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array(),falandoEVP=false;
-
-// Variáveis do modo Pergunta -> Gatilho Rápido (Luz, Cor/Térmico ou Som Repentino)
-let ouvindoPergunta=false,aguardandoRespostaEVP=false,perguntaAtual="",evpsColetados=new Array(),timerJanelaResposta=null,luzBaseFrame=null;
+let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array(),falandoEVP=false;
+let nivelCromatico=1,corAtualNome="VERDE (CALMA)",tomRespostaIA="agradável, calmo e acolhedor",luzBaseFrame=null,aguardandoRespostaEVP=false,perguntaAtual="",timerJanelaResposta=null;
 
 let geminiKey=localStorage.getItem('phantasm_gemini_key')||"";
 if(geminiKey){aiKeyBtn.textContent="🔑 IA: CONECTADA";aiKeyBtn.classList.add('ai-ready');}
@@ -136,6 +146,36 @@ else{modeBtn.textContent="AUTO: OFF";modeBtn.classList.remove('auto-on');}
 
 snapBtn.addEventListener('click',()=>capturarEvidencia("MANUAL"));
 
+function atualizarBarraCromatica(nivel){
+nivelCromatico=Math.max(1,Math.min(5,nivel));
+for(let i=0;i<5;i++){
+leds.at(i).className='led';
+if(i<nivelCromatico)leds.at(i).classList.add(`on-${i+1}`);
+}
+if(nivelCromatico===1){
+corAtualNome="VERDE (HARMONIA)";
+tomRespostaIA="bom, agradável, acolhedor e sereno";
+auraTag.style.borderColor="#00ff66";auraTag.style.color="#00ff66";
+}else if(nivelCromatico===2){
+corAtualNome="VERDE-LIMA (LEVE)";
+tomRespostaIA="amigável, curioso e tranquilo";
+auraTag.style.borderColor="#aaff00";auraTag.style.color="#aaff00";
+}else if(nivelCromatico===3){
+corAtualNome="LARANJA (ALERTA)";
+tomRespostaIA="misterioso, desconfiado e enigmático";
+auraTag.style.borderColor="#ffaa00";auraTag.style.color="#ffaa00";
+}else if(nivelCromatico===4){
+corAtualNome="VERMELHO (TENSO)";
+tomRespostaIA="ríspido, seco, impaciente e pouco amigável";
+auraTag.style.borderColor="#ff3300";auraTag.style.color="#ff3300";
+}else{
+corAtualNome="VIOLETA (DENSO)";
+tomRespostaIA="hostil, duro, nada convidativo e sombrio";
+auraTag.style.borderColor="#ff00aa";auraTag.style.color="#ff00aa";
+}
+auraTag.textContent=corAtualNome;
+}
+
 function capturarEvidencia(origem){
 if(!isRunning)return;
 flashFx.style.opacity='0.85';
@@ -154,7 +194,7 @@ sCtx.strokeRect(0,snapC.height-54,snapC.width,54);
 const agora=new Date();
 const dataHora=agora.toLocaleDateString('pt-BR')+' '+agora.toLocaleTimeString('pt-BR');
 sCtx.fillStyle='#ff9900';sCtx.font='bold 11px monospace';
-sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${sub20Hz.textContent}`,10,snapC.height-34);
+sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${corAtualNome}`,10,snapC.height-34);
 sCtx.fillStyle='#ffffff';sCtx.font='bold 12px monospace';
 sCtx.fillText(`${evpTranscript.innerText.replace(/\n/g,' ')} ${emojiDisplay.textContent}`,10,snapC.height-12);
 const link=document.createElement('a');
@@ -163,94 +203,51 @@ link.href=snapC.toDataURL('image/png');
 link.click();
 totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
 }
-
 function falarTextoEVP(frase){
 if(!sonarAtivo||!window.speechSynthesis)return;
-const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓🌡️💡]/g,'').trim();
+const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓🌡️💡🟢🟡🟠🔴🟣]/g,'').trim();
 if(!limpo)return;
-window.speechSynthesis.cancel();
+if(window.speechSynthesis.paused)window.speechSynthesis.resume();
 const fala=new SpeechSynthesisUtterance(limpo);
-fala.lang='pt-BR';fala.pitch=0.65;fala.rate=0.88;fala.volume=1.0;
+fala.lang='pt-BR';
+fala.pitch=nivelCromatico>=4?0.45:0.75;
+fala.rate=nivelCromatico>=4?0.95:0.88;
+fala.volume=1.0;
 fala.onstart=()=>{falandoEVP=true;};
-fala.onend=()=>{setTimeout(()=>{falandoEVP=false;},600);};
+fala.onend=()=>{setTimeout(()=>{falandoEVP=false;},500);};
 fala.onerror=()=>{falandoEVP=false;};
 window.speechSynthesis.speak(fala);
 }
 
 askBtn.addEventListener('click',()=>{
-if(ouvindoPergunta||aguardandoRespostaEVP)return;
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(!SR){
-const manual=prompt("Digite sua pergunta para o ambiente:");
-if(manual&&manual.trim()!=="")iniciarJanelaResposta(manual.trim());
-return;
-}
-ouvindoPergunta=true;
-askBtn.classList.add('listening');
-askBtn.textContent="FALE AGORA...";
-questionBar.style.display='block';
-questionText.textContent="Ouvindo sua pergunta...";
-evpTranscript.innerHTML="Fale sua pergunta agora...";
-
-const recPerg=new SR();
-recPerg.lang='pt-BR';
-recPerg.interimResults=false;
-recPerg.maxAlternatives=1;
-recPerg.onresult=(e)=>{
-const txt=e.results[0][0].transcript;
-ouvindoPergunta=false;
-askBtn.classList.remove('listening');
-iniciarJanelaResposta(txt);
-};
-recPerg.onerror=()=>{
-ouvindoPergunta=false;
-askBtn.classList.remove('listening');
-askBtn.textContent="🎙️ PERGUNTAR";
-questionText.textContent="Não ouvi. Tente novamente.";
-};
-recPerg.onend=()=>{
-if(ouvindoPergunta){
-ouvindoPergunta=false;
-askBtn.classList.remove('listening');
-askBtn.textContent="🎙️ PERGUNTAR";
-}
-};
-recPerg.start();
-});
-
-function iniciarJanelaResposta(pergunta){
-perguntaAtual=pergunta;
+const pergunta=prompt("Digite ou use o microfone do teclado para fazer sua pergunta ao ambiente:");
+if(!pergunta||pergunta.trim()==="")return;
+perguntaAtual=pergunta.trim();
 questionBar.style.display='block';
 questionText.textContent=`"${perguntaAtual}"`;
 aguardandoRespostaEVP=true;
-evpsColetados=new Array();
-luzBaseFrame=null;
-askBtn.textContent="⚡ AGUARDANDO PICO...";
-evpTranscript.innerHTML=`<span class="evp-word">📡 Monitorando variação rápida (Luz/Cor/Som)...</span>`;
-
+askBtn.textContent="⚡ LENDO ENERGIA...";
+evpTranscript.innerHTML=`<span class="evp-word">📡 Analisando espectro cromático para responder...</span>`;
 clearTimeout(timerJanelaResposta);
-// Limite máximo de segurança (5.5s), mas dispara IMEDIATAMENTE ao detectar qualquer pico
 timerJanelaResposta=setTimeout(()=>{
-if(aguardandoRespostaEVP){
-dispararRespostaImediata("Silêncio / Fluxo sutil [SU-A]");
-}
-},5500);
-}
+if(aguardandoRespostaEVP)dispararRespostaCromatica("Leitura direta do espectro");
+},1800);
+});
 
-function dispararRespostaImediata(sinalGatilho){
+function dispararRespostaCromatica(gatilho){
 if(!aguardandoRespostaEVP)return;
 aguardandoRespostaEVP=false;
 clearTimeout(timerJanelaResposta);
 askBtn.textContent="🎙️ PERGUNTAR";
-evpsColetados.push(sinalGatilho);
-sintetizarRespostaPergunta();
+sintetizarRespostaPergunta(gatilho);
 }
 
-async function sintetizarRespostaPergunta(){
-const pacoteSinais=evpsColetados.join(" | ");
-evpTranscript.innerHTML=`<span class="evp-word">⚡ Gatilho detectado! IA respondendo...</span>`;
+async function sintetizarRespostaPergunta(gatilho){
+const corNoMomento=corAtualNome;
+const tomNoMomento=tomRespostaIA;
+evpTranscript.innerHTML=`<span class="evp-word">⚡ Energia ${corNoMomento} • IA respondendo...</span>`;
 try{
-const promptResp=`Você é o núcleo de resposta rápida do scanner Phantasm. O usuário perguntou ao ambiente: "${perguntaAtual}". Imediatamente após a pergunta, os sensores dispararam com este pico ambiental: [${pacoteSinais}]. Interprete esse sinal repentino (variação de luz, espectro térmico/cor ou pico sonoro) como uma resposta direta à pergunta, criando uma frase curta e natural em português (1 a 5 palavras). Responda APENAS com a resposta entre aspas e 1 emoji.`;
+const promptResp=`Você é o núcleo de comunicação EVP do scanner Phantasm. Um investigador perguntou ao ambiente: "${perguntaAtual}". No instante da resposta, o detector cromático de energia marcou o nível ${corNoMomento} (${gatilho}). Por causa dessa cor no espectro, sua resposta DEVE ter um tom ${tomNoMomento}. Responda à pergunta em português com 1 frase curta (2 a 6 palavras) fiel a esse humor/energia. Responda APENAS com a frase entre aspas e 1 emoji.`;
 const host='generativelanguage.'+'googleapis.com';
 const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
 const resp=await fetch('https://'+host+path+geminiKey,{
@@ -258,22 +255,22 @@ method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({contents:[{parts:[{text:promptResp}]}]})
 });
 const json=await resp.json();
-const textoIA=json?.candidates?.[0]?.content?.parts?.[0]?.text;
+const textoIA=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
 if(textoIA){
-evpTranscript.innerHTML=`GATILHO: ${pacoteSinais}<br><span class="evp-word">RESPOSTA IA: ${textoIA.trim()}</span>`;
+evpTranscript.innerHTML=`ESPECTRO ${corNoMomento}:<br><span class="evp-word">${textoIA.trim()}</span>`;
 falarTextoEVP(textoIA);
 }
 }catch(e){
-evpTranscript.innerHTML=`SINAL CAPTADO:<br><span class="evp-word">${pacoteSinais}</span>`;
+evpTranscript.innerHTML=`ENERGIA ${corNoMomento}:<br><span class="evp-word">"Sinal detectado no espectro"</span>`;
 }
 }
 
 async function interpretarMesclaComIA(origemSom,subInfo,fonemasBrutos){
-if(!geminiKey||iaProcessando||(Date.now()-ultimoChamadoIA<2800))return;
+if(!geminiKey||iaProcessando||aguardandoRespostaEVP||(Date.now()-ultimoChamadoIA<3000))return;
 iaProcessando=true;ultimoChamadoIA=Date.now();
-evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">⏳ IA analisando espectro [${fonemasBrutos}]...</span>`;
+evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">⏳ IA lendo espectro ${corAtualNome}...</span>`;
 try{
-const promptIA=`Você é o núcleo de interpretação acústica em tempo real do scanner Phantasm. Analise esta leitura física captada agora: Fonte="${origemSom}", Infrassom="${subInfo}", Fonemas extraídos da onda="${fonemasBrutos}". Converta a sonoridade desses fonemas e frequências na palavra ou frase curta (1 a 4 palavras) em português que mais se aproxima foneticamente desse som. Responda APENAS com o texto entre aspas e 1 emoji.`;
+const promptIA=`Você é o núcleo de interpretação acústica em tempo real do scanner Phantasm. Leitura: Fonte="${origemSom}", Energia="${corAtualNome}", Fonemas="${fonemasBrutos}". Com tom ${tomRespostaIA}, converta esses fonemas em 1 palavra ou frase curtíssima (1 a 4 palavras) em português que pareça emergir desse som. Responda APENAS com o texto entre aspas e 1 emoji.`;
 const host='generativelanguage.'+'googleapis.com';
 const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
 const resp=await fetch('https://'+host+path+geminiKey,{
@@ -281,7 +278,7 @@ method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({contents:[{parts:[{text:promptIA}]}]})
 });
 const json=await resp.json();
-const textoIA=json?.candidates?.[0]?.content?.parts?.[0]?.text;
+const textoIA=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
 if(textoIA){
 evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">EVP IA: ${textoIA.trim()}</span>`;
 falarTextoEVP(textoIA);
@@ -315,7 +312,7 @@ oscSonar.start();
 }
 
 function modularRetornoSonoro(pico,hz,sub20){
-if(!sonarAtivo||!gainSonar||!oscSonar||falandoEVP||ouvindoPergunta){
+if(!sonarAtivo||!gainSonar||!oscSonar||falandoEVP){
 if(gainSonar)gainSonar.gain.setTargetAtTime(0,0,0.05);
 return;
 }
@@ -333,14 +330,13 @@ if(!geminiKey&&!configurarChaveIA()){
 alert("É necessário conectar a chave da IA para operar em tempo real.");
 return;
 }
-startBtn.disabled=true;statusText.textContent="ATIVANDO SENSORES...";
+startBtn.disabled=true;statusText.textContent="ATIVANDO DETECTOR CROMÁTICO...";
 try{
 const aCtx=new(window.AudioContext||window.webkitAudioContext)();
 await aCtx.resume();
 iniciarRetornoSonoro(aCtx);
 const audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
 iniciarAnaliseCompleta(aCtx,audioStream);
-iniciarVozLivre();
 statusText.textContent="CARREGANDO VISÃO IA...";
 const videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
 video.srcObject=videoStream;
@@ -353,27 +349,12 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • GATILHO RÁPIDO";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="DETECTOR K-II ATIVO";
 startBtn.style.display='none';askBtn.style.display='block';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="Escutando ambiente ou toque em PERGUNTAR...";
+evpTranscript.textContent="Monitorando espectro cromático. Toque em PERGUNTAR...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
-
-function iniciarVozLivre(){
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(!SR)return;
-const rec=new SR();
-rec.lang='pt-BR';rec.continuous=true;rec.interimResults=true;
-rec.onresult=(e)=>{
-if(falandoEVP||ouvindoPergunta)return;
-let t='';
-for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;
-if(t.trim()!==''){vozLivreAtiva=t.trim();tempoUltimaVoz=Date.now();}
-};
-rec.onend=()=>{if(isRunning&&!ouvindoPergunta)try{rec.start();}catch(e){}};
-try{rec.start();}catch(e){}
-}
 
 function buscarPareidoliaVocal(curva){
 const cons=['S','V','L','M','N','R','T','P','K','D','Z','F'];
@@ -381,11 +362,11 @@ const vogs=['A','E','I','O','U'];
 let fonemas="";
 const passo=Math.max(1,Math.floor(curva.length/4));
 for(let i=0;i<curva.length&&fonemas.length<8;i+=passo){
-const val=curva[i];
-const prox=curva[i+1]||val;
+const val=curva.at(i);
+const prox=curva.at(i+1)||val;
 const diff=Math.abs(prox-val);
-const c=cons[Math.floor((val*100)+(diff*50))%cons.length];
-const v=vogs[Math.min(4,Math.floor(val*5))];
+const c=cons.at(Math.floor((val*100)+(diff*50))%cons.length);
+const v=vogs.at(Math.min(4,Math.floor(val*5)));
 fonemas+=c+v;
 }
 return fonemas||"SUA";
@@ -403,22 +384,19 @@ else if(maxPico<=12)tagSub20="[ SUSSURRO ]";
 else tagSub20="[ BARULHOS ESTRANHOS ]";
 }
 
-if(picoHzDominante>=2000&&duracaoMs>=80)return{fonte:"[ PÁSSAROS ]",tipo:"ANIMAL",emoji:"🐦",subTag:tagSub20,mescla:true};
-if(picoHzDominante>=950&&picoHzDominante<2000&&duracaoMs>=550)return{fonte:"[ GALO / AVE ]",tipo:"ANIMAL",emoji:"🐓",subTag:tagSub20,mescla:true};
-if(picoHzDominante>=320&&picoHzDominante<950&&maxPico>12&&duracaoMs<900)return{fonte:"[ CACHORRO / ANIMAL ]",tipo:"ANIMAL",emoji:"🐕",subTag:tagSub20,mescla:true};
-
-if(vozLivreAtiva&&(Date.now()-tempoUltimaVoz<1800)){
-return{fonte:"[ VOZ HUMANA DETECTADA ]",tipo:"HUMANO",emoji:"🗣️",subTag:tagSub20,mescla:true};
-}
+if(picoHzDominante>=2000&&duracaoMs>=80)return{fonte:"[ PÁSSAROS ]",emoji:"🐦",subTag:tagSub20};
+if(picoHzDominante>=950&&picoHzDominante<2000&&duracaoMs>=550)return{fonte:"[ GALO / AVE ]",emoji:"🐓",subTag:tagSub20};
+if(picoHzDominante>=320&&picoHzDominante<950&&maxPico>12&&duracaoMs<900)return{fonte:"[ CACHORRO / ANIMAL ]",emoji:"🐕",subTag:tagSub20};
+if(picoHzDominante>=110&&picoHzDominante<320&&duracaoMs>=350)return{fonte:"[ VOZ HUMANA DETECTADA ]",emoji:"🗣️",subTag:tagSub20};
 
 if(tagSub20!==""){
 const emo=tagSub20==="[ ESTALO ]"?"💥":(tagSub20==="[ SUSSURRO ]"?"🤫":"🌀");
-return{fonte:tagSub20,tipo:"SUB-20Hz",emoji:emo,subTag:"",mescla:true};
+return{fonte:tagSub20,emoji:emo,subTag:""};
 }
 
-if(duracaoMs<180&&maxPico>14)return{fonte:"[ ESTALO ]",tipo:"AMBIENTE",emoji:"💥",subTag:"",mescla:true};
-if(maxPico<=10&&picoHzDominante>1200)return{fonte:"[ SUSSURRO ]",tipo:"AMBIENTE",emoji:"🤫",subTag:"",mescla:true};
-return{fonte:"[ BARULHOS ESTRANHOS ]",tipo:"AMBIENTE",emoji:"🔊",subTag:"",mescla:true};
+if(duracaoMs<180&&maxPico>14)return{fonte:"[ ESTALO ]",emoji:"💥",subTag:""};
+if(maxPico<=10&&picoHzDominante>1200)return{fonte:"[ SUSSURRO ]",emoji:"🤫",subTag:""};
+return{fonte:"[ BARULHOS ESTRANHOS ]",emoji:"🔊",subTag:""};
 }
 function iniciarAnaliseCompleta(aCtx,stream){
 const src=aCtx.createMediaStreamSource(stream);
@@ -426,17 +404,17 @@ const an=aCtx.createAnalyser();
 an.fftSize=4096;src.connect(an);
 const binHz=aCtx.sampleRate/an.fftSize;
 const bLen=an.frequencyBinCount,freqArr=new Uint8Array(bLen),waveArr=new Uint8Array(an.fftSize);
-specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||34;
+specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||32;
 
 function loopAudio(){
 requestAnimationFrame(loopAudio);
 an.getByteFrequencyData(freqArr);an.getByteTimeDomainData(waveArr);
 let pico=0;
-for(let i=0;i<waveArr.length;i+=2){const amp=Math.abs(waveArr[i]-128);if(amp>pico)pico=amp;}
+for(let i=0;i<waveArr.length;i+=2){const amp=Math.abs(waveArr.at(i)-128);if(amp>pico)pico=amp;}
 
 let sub20Val=0,cntSub=0,maxBinVal=0,picoHz=0,somaGrave=0,somaAgudo=0;
 for(let i=1;i<bLen;i++){
-const hz=i*binHz,val=freqArr[i];
+const hz=i*binHz,val=freqArr.at(i);
 if(hz<=20){sub20Val+=val;cntSub++;}
 else if(hz>80&&hz<=5000){
 if(val>maxBinVal){maxBinVal=val;picoHz=hz;}
@@ -452,38 +430,32 @@ const w=specCanvas.width,h=specCanvas.height;
 specCtx.drawImage(specCanvas,-2,0);
 specCtx.fillStyle='#020406';specCtx.fillRect(w-2,0,2,h);
 const yOnda=h/2+(((waveArr.at(0)-128)*ganhoVisual)/128)*(h/2);
-specCtx.fillStyle=ouvindoPergunta?'#9900ff':(sub20Val>45?'#aa00ff':(pico>=limiarAudio&&!falandoEVP?'#00ffcc':'#336688'));
+specCtx.fillStyle=sub20Val>45?'#aa00ff':(pico>=limiarAudio&&!falandoEVP?'#00ffcc':'#336688');
 specCtx.fillRect(w-2,Math.min(h-2,Math.max(0,yOnda)),2,3);
 
 const agora=Date.now();
-if(pico>=limiarAudio&&!falandoEVP&&!ouvindoPergunta){
+if(pico>=limiarAudio&&!falandoEVP){
 if(curvaFreq.length===0){inicioOnda=agora;historicoPitch=new Array();picosSub20=new Array();}
 audioPeakActive=true;lastAudioPeakTime=agora;
 curvaFreq.push(perfilInst);picosEnergia.push(pico);picosSub20.push(sub20Val);
 if(picoHz>0)historicoPitch.push(picoHz);
 
-// Disparo IMEDIATO no modo pergunta ao detectar pico repentino de áudio
 if(aguardandoRespostaEVP&&curvaFreq.length>=2){
 const fonemaRapido=buscarPareidoliaVocal(curvaFreq);
-dispararRespostaImediata(`Pico Sonoro (${Math.round(picoHz)}Hz, -20Hz:${Math.round(sub20Val)}dB, fonema:${fonemaRapido})`);
+dispararRespostaCromatica(`Pico Sonoro ${Math.round(picoHz)}Hz [${fonemaRapido}]`);
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
 }
 }else{
-if(!falandoEVP&&!ouvindoPergunta&&!aguardandoRespostaEVP&&curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
+if(!falandoEVP&&!aguardandoRespostaEVP&&curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
 const duracao=agora-inicioOnda;
 historicoPitch.sort((a,b)=>a-b);
-const hzDominante=historicoPitch.length>0?historicoPitch[Math.floor(historicoPitch.length/2)]:300;
+const hzDominante=historicoPitch.length>0?historicoPitch.at(Math.floor(historicoPitch.length/2)):300;
 const analise=analisarFontesSonoras(duracao,hzDominante,picosEnergia,picosSub20);
 ultimoEventoTime=agora;
-bioTag.textContent=`FONTE: ${analise.tipo} (${Math.round(hzDominante)}Hz)`;
 emojiDisplay.textContent=analise.emoji;
 const linhaTags=analise.subTag?`${analise.fonte} + ${analise.subTag}`:analise.fonte;
 const fonemasEVP=buscarPareidoliaVocal(curvaFreq);
-if(analise.mescla){
 interpretarMesclaComIA(linhaTags,`-20Hz:${Math.round(sub20Val)}dB`,fonemasEVP);
-}else{
-evpTranscript.innerHTML=linhaTags;
-}
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
 }else if(curvaFreq.length>0&&agora-lastAudioPeakTime>300){
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
@@ -494,30 +466,40 @@ if(agora-lastAudioPeakTime>900)audioPeakActive=false;
 loopAudio();
 }
 
-// Mede variação de luminância e espectro de cor (assinatura térmica visual) no modo pergunta
-function verificarVariacaoLuzECor(){
-if(!aguardandoRespostaEVP)return;
+function analisarEnergiaCromatica(presencaNaTela){
 const w=procCanvas.width,h=procCanvas.height;
 if(w<20||h<20)return;
 const data=procCtx.getImageData(0,0,w,h).data;
 let r=0,g=0,b=0,cnt=0;
 for(let i=0;i<data.length;i+=40){
-r+=data[i];g+=data[i+1];b+=data[i+2];cnt++;
+r+=data.at(i);g+=data.at(i+1);b+=data.at(i+2);cnt++;
 }
 r/=cnt;g/=cnt;b/=cnt;
 const lum=(r+g+b)/3;
-const espectroTermico=r-b; // Deslocamento entre quente (vermelho) e frio (azul)
+const espectroCor=r-b;
 
 if(!luzBaseFrame){
-luzBaseFrame={lum,espectroTermico};
+luzBaseFrame={lum,espectroCor};
+atualizarBarraCromatica(1);
 return;
 }
-const diffLum=Math.abs(lum-luzBaseFrame.lum);
-const diffCor=Math.abs(espectroTermico-luzBaseFrame.espectroTermico);
 
-if(diffLum>10||diffCor>8){
-const tipoVar=diffCor>diffLum?"Espectro Térmico/Cor":"Variação de Luz";
-dispararRespostaImediata(`${tipoVar} (ΔLum:${Math.round(diffLum)}, ΔCor:${Math.round(diffCor)})`);
+const diffLum=Math.abs(lum-luzBaseFrame.lum);
+const diffCor=Math.abs(espectroCor-luzBaseFrame.espectroCor);
+luzBaseFrame.lum=(luzBaseFrame.lum*0.92)+(lum*0.08);
+luzBaseFrame.espectroCor=(luzBaseFrame.espectroCor*0.92)+(espectroCor*0.08);
+
+let nivel=1;
+const energiaTotal=diffLum+(diffCor*1.4)+(audioPeakActive?12:0)+(presencaNaTela?15:0);
+if(energiaTotal>32)nivel=5;
+else if(energiaTotal>22)nivel=4;
+else if(energiaTotal>14)nivel=3;
+else if(energiaTotal>7)nivel=2;
+
+atualizarBarraCromatica(nivel);
+
+if(aguardandoRespostaEVP&&(diffLum>7||diffCor>6)){
+dispararRespostaCromatica(`Oscilação Luminosa/Cromática (ΔLum:${Math.round(diffLum)}, ΔCor:${Math.round(diffCor)})`);
 }
 }
 
@@ -530,9 +512,9 @@ ctx.fillStyle=cor;
 for(let y=1;y<h-1;y+=3){
 for(let x=1;x<w-1;x+=3){
 const idx=(y*w+x)*4;
-const lum=(img[idx]+img[idx+1]+img[idx+2])/3;
-const lumDir=(img[idx+4]+img[idx+5]+img[idx+6])/3;
-const lumBaixo=(img[((y+1)*w+x)*4]+img[((y+1)*w+x)*4+1]+img[((y+1)*w+x)*4+2])/3;
+const lum=(img.at(idx)+img.at(idx+1)+img.at(idx+2))/3;
+const lumDir=(img.at(idx+4)+img.at(idx+5)+img.at(idx+6))/3;
+const lumBaixo=(img.at(((y+1)*w+x)*4)+img.at(((y+1)*w+x)*4+1)+img.at(((y+1)*w+x)*4+2))/3;
 if(Math.abs(lum-lumDir)+Math.abs(lum-lumBaixo)>38)ctx.fillRect(x0+x,y0+y,2,2);
 }
 }
@@ -540,10 +522,10 @@ if(Math.abs(lum-lumDir)+Math.abs(lum-lumBaixo)>38)ctx.fillRect(x0+x,y0+y,2,2);
 
 function desenharEsqueleto(poses,cor){
 if(!poses||poses.length===0)return;
-const kps=poses[0].keypoints;
+const kps=poses.at(0).keypoints;
 ctx.strokeStyle='#ffffff';ctx.lineWidth=2;
 for(const par of ligacoesEsqueleto){
-const p1=kps[par[0]],p2=kps[par[1]];
+const p1=kps.at(par.at(0)),p2=kps.at(par.at(1));
 if(p1&&p2&&p1.score>0.12&&p2.score>0.12){
 ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
 }
@@ -557,7 +539,6 @@ if(kp.score>0.12){ctx.beginPath();ctx.arc(kp.x,kp.y,3.5,0,Math.PI*2);ctx.fill();
 async function detectFrame(){
 if(!isRunning)return;
 procCtx.drawImage(video,0,0,procCanvas.width,procCanvas.height);
-verificarVariacaoLuzECor();
 
 const preds=await model.detect(video,5,minConfidence);
 ctx.clearRect(0,0,overlay.width,overlay.height);
@@ -587,6 +568,8 @@ ctx.font='bold 13px monospace';
 ctx.fillText(`⚠️ ${rotulo} [${sc}%]`,x,y>20?y-6:y+16);
 }
 });
+
+analisarEnergiaCromatica(presencaDetectada);
 
 if(presencaDetectada&&poseDetector){
 const poses=await poseDetector.estimatePoses(video);
