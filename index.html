@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Comunicador IA</title>
+<title>Phantasm EVP - Gatilho Rápido</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -98,8 +98,8 @@ const video=document.getElementById('webcam'),overlay=document.getElementById('o
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
 let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array(),falandoEVP=false;
 
-// Variáveis do modo Pergunta -> Resposta Ambiental
-let ouvindoPergunta=false,aguardandoRespostaEVP=false,perguntaAtual="",evpsColetados=new Array(),timerJanelaResposta=null;
+// Variáveis do modo Pergunta -> Gatilho Rápido (Luz, Cor/Térmico ou Som Repentino)
+let ouvindoPergunta=false,aguardandoRespostaEVP=false,perguntaAtual="",evpsColetados=new Array(),timerJanelaResposta=null,luzBaseFrame=null;
 
 let geminiKey=localStorage.getItem('phantasm_gemini_key')||"";
 if(geminiKey){aiKeyBtn.textContent="🔑 IA: CONECTADA";aiKeyBtn.classList.add('ai-ready');}
@@ -166,18 +166,17 @@ totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
 
 function falarTextoEVP(frase){
 if(!sonarAtivo||!window.speechSynthesis)return;
-const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓]/g,'').trim();
+const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓🌡️💡]/g,'').trim();
 if(!limpo)return;
 window.speechSynthesis.cancel();
 const fala=new SpeechSynthesisUtterance(limpo);
-fala.lang='pt-BR';fala.pitch=0.65;fala.rate=0.85;fala.volume=1.0;
+fala.lang='pt-BR';fala.pitch=0.65;fala.rate=0.88;fala.volume=1.0;
 fala.onstart=()=>{falandoEVP=true;};
-fala.onend=()=>{setTimeout(()=>{falandoEVP=false;},700);};
+fala.onend=()=>{setTimeout(()=>{falandoEVP=false;},600);};
 fala.onerror=()=>{falandoEVP=false;};
 window.speechSynthesis.speak(fala);
 }
 
-// Botão de Pergunta: capta a fala do investigador e abre janela de resposta do ambiente
 askBtn.addEventListener('click',()=>{
 if(ouvindoPergunta||aguardandoRespostaEVP)return;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -191,7 +190,7 @@ askBtn.classList.add('listening');
 askBtn.textContent="FALE AGORA...";
 questionBar.style.display='block';
 questionText.textContent="Ouvindo sua pergunta...";
-evpTranscript.innerHTML="Aguardando você terminar a pergunta...";
+evpTranscript.innerHTML="Fale sua pergunta agora...";
 
 const recPerg=new SR();
 recPerg.lang='pt-BR';
@@ -225,22 +224,33 @@ questionBar.style.display='block';
 questionText.textContent=`"${perguntaAtual}"`;
 aguardandoRespostaEVP=true;
 evpsColetados=new Array();
-askBtn.textContent="ESCUTANDO AMBIENTE...";
-evpTranscript.innerHTML=`<span class="evp-word">📡 Reunindo sinais e EVPs do ambiente (7s)...</span>`;
+luzBaseFrame=null;
+askBtn.textContent="⚡ AGUARDANDO PICO...";
+evpTranscript.innerHTML=`<span class="evp-word">📡 Monitorando variação rápida (Luz/Cor/Som)...</span>`;
 
 clearTimeout(timerJanelaResposta);
+// Limite máximo de segurança (5.5s), mas dispara IMEDIATAMENTE ao detectar qualquer pico
 timerJanelaResposta=setTimeout(()=>{
+if(aguardandoRespostaEVP){
+dispararRespostaImediata("Silêncio / Fluxo sutil [SU-A]");
+}
+},5500);
+}
+
+function dispararRespostaImediata(sinalGatilho){
+if(!aguardandoRespostaEVP)return;
 aguardandoRespostaEVP=false;
+clearTimeout(timerJanelaResposta);
 askBtn.textContent="🎙️ PERGUNTAR";
+evpsColetados.push(sinalGatilho);
 sintetizarRespostaPergunta();
-},7000);
 }
 
 async function sintetizarRespostaPergunta(){
-const pacoteSinais=evpsColetados.length>0?evpsColetados.join(" | "):"Silêncio profundo, leve vibração sub-20Hz [SU-A]";
-evpTranscript.innerHTML=`<span class="evp-word">⏳ IA cruzando sinais com sua pergunta...</span>`;
+const pacoteSinais=evpsColetados.join(" | ");
+evpTranscript.innerHTML=`<span class="evp-word">⚡ Gatilho detectado! IA respondendo...</span>`;
 try{
-const promptResp=`Você é o núcleo de interpretação EVP do scanner Phantasm. Um investigador fez esta pergunta ao ambiente: "${perguntaAtual}". Nos 7 segundos seguintes, os sensores captaram estes sinais físicos, sons e fonemas: [${pacoteSinais}]. Analise se há alguma resposta emergindo desses fonemas e vibrações relacionada à pergunta e formule uma resposta curta e coerente em português (máximo 5 palavras). Responda APENAS com a resposta entre aspas e 1 emoji.`;
+const promptResp=`Você é o núcleo de resposta rápida do scanner Phantasm. O usuário perguntou ao ambiente: "${perguntaAtual}". Imediatamente após a pergunta, os sensores dispararam com este pico ambiental: [${pacoteSinais}]. Interprete esse sinal repentino (variação de luz, espectro térmico/cor ou pico sonoro) como uma resposta direta à pergunta, criando uma frase curta e natural em português (1 a 5 palavras). Responda APENAS com a resposta entre aspas e 1 emoji.`;
 const host='generativelanguage.'+'googleapis.com';
 const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
 const resp=await fetch('https://'+host+path+geminiKey,{
@@ -250,11 +260,11 @@ body:JSON.stringify({contents:[{parts:[{text:promptResp}]}]})
 const json=await resp.json();
 const textoIA=json?.candidates?.[0]?.content?.parts?.[0]?.text;
 if(textoIA){
-evpTranscript.innerHTML=`RESPOSTA DO AMBIENTE:<br><span class="evp-word">${textoIA.trim()}</span>`;
+evpTranscript.innerHTML=`GATILHO: ${pacoteSinais}<br><span class="evp-word">RESPOSTA IA: ${textoIA.trim()}</span>`;
 falarTextoEVP(textoIA);
 }
 }catch(e){
-evpTranscript.innerHTML=`SINAIS CAPTADOS:<br><span class="evp-word">${pacoteSinais}</span>`;
+evpTranscript.innerHTML=`SINAL CAPTADO:<br><span class="evp-word">${pacoteSinais}</span>`;
 }
 }
 
@@ -323,7 +333,7 @@ if(!geminiKey&&!configurarChaveIA()){
 alert("É necessário conectar a chave da IA para operar em tempo real.");
 return;
 }
-startBtn.disabled=true;statusText.textContent="ATIVANDO SONAR & -20Hz...";
+startBtn.disabled=true;statusText.textContent="ATIVANDO SENSORES...";
 try{
 const aCtx=new(window.AudioContext||window.webkitAudioContext)();
 await aCtx.resume();
@@ -343,7 +353,7 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • COMUNICADOR ATIVO";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • GATILHO RÁPIDO";
 startBtn.style.display='none';askBtn.style.display='block';modeBtn.style.display='block';snapBtn.style.display='block';
 evpTranscript.textContent="Escutando ambiente ou toque em PERGUNTAR...";
 detectFrame();
@@ -451,8 +461,15 @@ if(curvaFreq.length===0){inicioOnda=agora;historicoPitch=new Array();picosSub20=
 audioPeakActive=true;lastAudioPeakTime=agora;
 curvaFreq.push(perfilInst);picosEnergia.push(pico);picosSub20.push(sub20Val);
 if(picoHz>0)historicoPitch.push(picoHz);
+
+// Disparo IMEDIATO no modo pergunta ao detectar pico repentino de áudio
+if(aguardandoRespostaEVP&&curvaFreq.length>=2){
+const fonemaRapido=buscarPareidoliaVocal(curvaFreq);
+dispararRespostaImediata(`Pico Sonoro (${Math.round(picoHz)}Hz, -20Hz:${Math.round(sub20Val)}dB, fonema:${fonemaRapido})`);
+curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
+}
 }else{
-if(!falandoEVP&&!ouvindoPergunta&&curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
+if(!falandoEVP&&!ouvindoPergunta&&!aguardandoRespostaEVP&&curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
 const duracao=agora-inicioOnda;
 historicoPitch.sort((a,b)=>a-b);
 const hzDominante=historicoPitch.length>0?historicoPitch[Math.floor(historicoPitch.length/2)]:300;
@@ -462,17 +479,11 @@ bioTag.textContent=`FONTE: ${analise.tipo} (${Math.round(hzDominante)}Hz)`;
 emojiDisplay.textContent=analise.emoji;
 const linhaTags=analise.subTag?`${analise.fonte} + ${analise.subTag}`:analise.fonte;
 const fonemasEVP=buscarPareidoliaVocal(curvaFreq);
-
-if(aguardandoRespostaEVP){
-// Coleta todos os sinais e fonemas durante os 7 segundos após a pergunta
-evpsColetados.push(`${linhaTags} (-20Hz:${Math.round(sub20Val)}dB, fonema:${fonemasEVP})`);
-evpTranscript.innerHTML=`Coletando sinais (${evpsColetados.length}):<br><span class="evp-word">${linhaTags} [${fonemasEVP}]</span>`;
-}else if(analise.mescla){
+if(analise.mescla){
 interpretarMesclaComIA(linhaTags,`-20Hz:${Math.round(sub20Val)}dB`,fonemasEVP);
 }else{
 evpTranscript.innerHTML=linhaTags;
 }
-
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
 }else if(curvaFreq.length>0&&agora-lastAudioPeakTime>300){
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
@@ -481,6 +492,33 @@ if(agora-lastAudioPeakTime>900)audioPeakActive=false;
 }
 }
 loopAudio();
+}
+
+// Mede variação de luminância e espectro de cor (assinatura térmica visual) no modo pergunta
+function verificarVariacaoLuzECor(){
+if(!aguardandoRespostaEVP)return;
+const w=procCanvas.width,h=procCanvas.height;
+if(w<20||h<20)return;
+const data=procCtx.getImageData(0,0,w,h).data;
+let r=0,g=0,b=0,cnt=0;
+for(let i=0;i<data.length;i+=40){
+r+=data[i];g+=data[i+1];b+=data[i+2];cnt++;
+}
+r/=cnt;g/=cnt;b/=cnt;
+const lum=(r+g+b)/3;
+const espectroTermico=r-b; // Deslocamento entre quente (vermelho) e frio (azul)
+
+if(!luzBaseFrame){
+luzBaseFrame={lum,espectroTermico};
+return;
+}
+const diffLum=Math.abs(lum-luzBaseFrame.lum);
+const diffCor=Math.abs(espectroTermico-luzBaseFrame.espectroTermico);
+
+if(diffLum>10||diffCor>8){
+const tipoVar=diffCor>diffLum?"Espectro Térmico/Cor":"Variação de Luz";
+dispararRespostaImediata(`${tipoVar} (ΔLum:${Math.round(diffLum)}, ΔCor:${Math.round(diffCor)})`);
+}
 }
 
 function desenharEsbocoContorno(bx,by,bw,bh,cor){
@@ -519,6 +557,8 @@ if(kp.score>0.12){ctx.beginPath();ctx.arc(kp.x,kp.y,3.5,0,Math.PI*2);ctx.fill();
 async function detectFrame(){
 if(!isRunning)return;
 procCtx.drawImage(video,0,0,procCanvas.width,procCanvas.height);
+verificarVariacaoLuzECor();
+
 const preds=await model.detect(video,5,minConfidence);
 ctx.clearRect(0,0,overlay.width,overlay.height);
 let found=false,presencaDetectada=false;
