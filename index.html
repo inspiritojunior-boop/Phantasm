@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP</title>
+<title>Phantasm EVP - Esboço & Pose</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
 carregarIA('@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+carregarIA('@tensorflow-models/pose-detection@2.1.0/dist/pose-detection.min.js');
 </script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:monospace}
@@ -41,7 +42,7 @@ button:disabled{background:#334444;color:#889999}
 <body>
 <header>
 <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO INÍCIO</span></div>
-<div id="fps-counter">MOLDES: 6</div>
+<div id="fps-counter">ESBOÇO + POSE</div>
 </header>
 <div id="viewport">
 <div id="sync-alert">⚡ FORMA + EVENTO SINCRONIZADO</div>
@@ -64,7 +65,11 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <script>
 const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),trainBtn=document.getElementById('train-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),eventType=document.getElementById('event-type'),matchPct=document.getElementById('match-pct'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
-let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,gravandoMolde=false,palavraTreino="",curvaAtual=new Array(),picosEnergia=new Array(),inicioOnda=0,ultimoMatchTime=0,historicoBatidas=new Array();
+const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
+let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,gravandoMolde=false,palavraTreino="",curvaAtual=new Array(),picosEnergia=new Array(),inicioOnda=0,ultimoMatchTime=0,historicoBatidas=new Array();
+
+const alvosPareidolia={person:'HUMANO',dog:'CÃO',cat:'GATO',bird:'PÁSSARO',horse:'CAVALO',bear:'ANIMAL'};
+const ligacoesEsqueleto=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16],[0,5],[0,6]];
 
 let moldesPalavras=JSON.parse(localStorage.getItem('phantasm_moldes')||'null')||[
 {palavra:"AQUI",emoji:"👻",curva:[0.75,0.65,0.40,0.25,0.85,0.95]},
@@ -74,13 +79,12 @@ let moldesPalavras=JSON.parse(localStorage.getItem('phantasm_moldes')||'null')||
 {palavra:"OLHA",emoji:"👁️",curva:[0.40,0.45,0.55,0.70,0.75,0.68]},
 {palavra:"SAI",emoji:"😠",curva:[0.95,0.85,0.72,0.78,0.88,0.92]}
 ];
-fpsCounter.textContent=`MOLDES: ${moldesPalavras.length}`;
 
 sensSlider.addEventListener('input',(e)=>{minConfidence=e.target.value/100;sensVal.textContent=e.target.value+'%';});
 
 trainBtn.addEventListener('click',()=>{
 if(gravandoMolde)return;
-const nome=prompt("Palavra ou interjeição para treinar (ex: PERTO, [BATIDA]):");
+const nome=prompt("Palavra ou interjeição para treinar:");
 if(!nome||nome.trim()==="")return;
 palavraTreino=nome.trim().toUpperCase();
 curvaAtual=new Array();gravandoMolde=true;trainBtn.classList.add('recording');
@@ -93,32 +97,69 @@ const moldeNorm=normalizarCurva(curvaAtual,6);
 moldesPalavras=moldesPalavras.filter(m=>m.palavra!==palavraTreino);
 moldesPalavras.push({palavra:palavraTreino,emoji:"🎙️",curva:moldeNorm});
 localStorage.setItem('phantasm_moldes',JSON.stringify(moldesPalavras));
-fpsCounter.textContent=`MOLDES: ${moldesPalavras.length}`;
 evpTranscript.textContent=`Molde "${palavraTreino}" salvo!`;
-}else{evpTranscript.textContent="Som muito curto. Tente novamente.";}
+}else{evpTranscript.textContent="Som muito curto.";}
 curvaAtual=new Array();
 },2200);
 });
 
 startBtn.addEventListener('click',async()=>{
-startBtn.disabled=true;statusText.textContent="ATIVANDO ANALISADOR...";
+startBtn.disabled=true;statusText.textContent="ATIVANDO ÁUDIO...";
 try{
 const aCtx=new(window.AudioContext||window.webkitAudioContext)();
 await aCtx.resume();
 const audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
 iniciarAnalisadorCompleto(aCtx,audioStream);
-statusText.textContent="CARREGANDO CÂMERA E IA...";
+statusText.textContent="CARREGANDO IA & ESBOÇO...";
 const videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
 video.srcObject=videoStream;
 await new Promise((r)=>video.onloadedmetadata=r);
 overlay.width=video.videoWidth;overlay.height=video.videoHeight;
+procCanvas.width=video.videoWidth;procCanvas.height=video.videoHeight;
 model=await cocoSsd.load({base:'lite_mobilenet_v2'});
-isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO AMBIENTE";
+if(window.poseDetection){
+poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
+}
+isRunning=true;statusLed.classList.add('active');statusText.textContent="ESBOÇO ATIVO";
 startBtn.style.display='none';trainBtn.style.display='block';
-evpTranscript.textContent="Detectando interjeições e ondas vocais...";
+evpTranscript.textContent="Escaneando formas humanas, animais e sons...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
+function desenharEsbocoContorno(bx,by,bw,bh,cor){
+const x0=Math.max(0,Math.floor(bx)),y0=Math.max(0,Math.floor(by));
+const w=Math.min(procCanvas.width-x0,Math.floor(bw)),h=Math.min(procCanvas.height-y0,Math.floor(bh));
+if(w<10||h<10)return;
+const img=procCtx.getImageData(x0,y0,w,h).data;
+ctx.fillStyle=cor;
+const passo=3;
+for(let y=1;y<h-1;y+=passo){
+for(let x=1;x<w-1;x+=passo){
+const idx=(y*w+x)*4;
+const lum=(img[idx]+img[idx+1]+img[idx+2])/3;
+const lumDir=(img[idx+4]+img[idx+5]+img[idx+6])/3;
+const lumBaixo=(img[((y+1)*w+x)*4]+img[((y+1)*w+x)*4+1]+img[((y+1)*w+x)*4+2])/3;
+const borda=Math.abs(lum-lumDir)+Math.abs(lum-lumBaixo);
+if(borda>38)ctx.fillRect(x0+x,y0+y,2,2);
+}
+}
+}
+
+function desenharEsqueleto(poses,cor){
+if(!poses||poses.length===0)return;
+const kps=poses[0].keypoints;
+ctx.strokeStyle='#ffffff';ctx.lineWidth=2;
+for(const par of ligacoesEsqueleto){
+const p1=kps[par[0]],p2=kps[par[1]];
+if(p1&&p2&&p1.score>0.12&&p2.score>0.12){
+ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+}
+}
+ctx.fillStyle=cor;
+for(const kp of kps){
+if(kp.score>0.12){ctx.beginPath();ctx.arc(kp.x,kp.y,3.5,0,Math.PI*2);ctx.fill();}
+}
+}
 
 function normalizarCurva(arr,tam){
 const res=new Array();
@@ -214,16 +255,29 @@ loopAudio();
 
 async function detectFrame(){
 if(!isRunning)return;
+procCtx.drawImage(video,0,0,procCanvas.width,procCanvas.height);
 const preds=await model.detect(video,5,minConfidence);
 ctx.clearRect(0,0,overlay.width,overlay.height);
-let found=false;
+let found=false,humanoDetectado=false;
+
 preds.forEach(p=>{
-if(p.class==='person'){
-found=true;const[x,y,w,h]=p.bbox,sc=Math.round(p.score*100),c=audioPeakActive?'#ff0055':'#00ffcc';
-ctx.strokeStyle=c;ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
-ctx.fillStyle=c;ctx.font='bold 14px monospace';ctx.fillText(`SILHUETA [${sc}%]`,x,y>20?y-6:y+16);
+if(alvosPareidolia[p.class]){
+found=true;
+if(p.class==='person')humanoDetectado=true;
+const[x,y,w,h]=p.bbox,sc=Math.round(p.score*100);
+const cor=audioPeakActive?'#ff0055':(p.class==='person'?'#00ffcc':'#ffaa00');
+desenharEsbocoContorno(x,y,w,h,cor);
+ctx.strokeStyle=cor;ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.strokeRect(x,y,w,h);ctx.setLineDash([]);
+ctx.fillStyle=cor;ctx.font='bold 13px monospace';
+ctx.fillText(`${alvosPareidolia[p.class]} [${sc}%]`,x,y>20?y-6:y+16);
 }
 });
+
+if(humanoDetectado&&poseDetector){
+const poses=await poseDetector.estimatePoses(video);
+desenharEsqueleto(poses,audioPeakActive?'#ff0055':'#00ffcc');
+}
+
 if(found&&audioPeakActive){syncAlert.style.display='block';emojiDisplay.textContent='⚡';}else syncAlert.style.display='none';
 requestAnimationFrame(detectFrame);
 }
