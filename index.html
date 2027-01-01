@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Spirit Box AM Multimodal</title>
+<title>Phantasm EVP - Rádio AM & IA Organizadora</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -84,13 +84,13 @@ button:disabled{background:#334444;color:#889999}
 <div class="badges">
 <span class="badge am" id="am-dial">📻 AM 530 kHz</span>
 <span class="badge sub" id="sub20-hz">-20Hz: 0</span>
-<span class="badge" id="aura-tag">ENERGIA: NEUTRA</span>
+<span class="badge" id="aura-tag">CLIMA: NORMAL</span>
 </div>
 <div id="emoji-display">📡</div>
 </div>
 <div id="question-bar">🎙️ STATUS: <span id="question-text">...</span></div>
 <div id="evp-text-box">
-<span class="evp-label">SINTONIA RÁDIO AM + AMBIENTE & RESPOSTA IA:</span>
+<span class="evp-label">CAPTURA DE RÁDIO AM (ORGANIZADA PELO ESPECTRO):</span>
 <div id="evp-transcript">Conecte a chave da IA e inicie o Spirit Box...</div>
 </div>
 </div>
@@ -101,7 +101,7 @@ button:disabled{background:#334444;color:#889999}
 <div class="slider-row"><label for="sensitivity">Sensib. Silhueta: <span id="sens-val">20%</span></label><input type="range" id="sensitivity" min="5" max="60" value="20"></div>
 <div class="slider-row"><label for="audio-sens">Sensib. Áudio: <span id="audio-val">85%</span></label><input type="range" id="audio-sens" min="10" max="100" value="85"></div>
 <div class="btn-row">
-<button id="start-btn" class="act-btn">Iniciar Spirit Box IA</button>
+<button id="start-btn" class="act-btn">Iniciar Spirit Box AM</button>
 <button id="ask-btn" class="act-btn ask-btn">🎙️ PERGUNTAR</button>
 <button id="mode-btn" class="act-btn mode-btn">AUTO: OFF</button>
 <button id="snap-btn" class="act-btn cam-btn">📷 FOTO</button>
@@ -113,15 +113,15 @@ const video=document.getElementById('webcam'),overlay=document.getElementById('o
 const leds=[document.getElementById('led-1'),document.getElementById('led-2'),document.getElementById('led-3'),document.getElementById('led-4'),document.getElementById('led-5')];
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
 let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array(),falandoEVP=false;
-let nivelCromatico=1,corAtualNome="VERDE (CALMA)",tomRespostaIA="acolhedor, calmo e revelador",luzBaseFrame=null,gravandoPergunta=false;
-let globalAudioCtx=null,globalAudioStream=null,presencaVisivelAgora=false,historicoRespostas=new Array();
-let freqAMAtual=530,fraseSpiritBox=new Array();
+let nivelCromatico=1,sentimentoEspectro="CARINHOSO / SERENO",luzBaseFrame=null,gravandoPergunta=false;
+let globalAudioCtx=null,globalAudioStream=null,presencaVisivelAgora=false,historicoRadio=new Array();
+let freqAMAtual=530,estacaoTravada=false;
 
 let geminiKey=localStorage.getItem('phantasm_gemini_key')||"";
 if(geminiKey){aiKeyBtn.textContent="🔑 IA: CONECTADA";aiKeyBtn.classList.add('ai-ready');}
 
 function configurarChaveIA(){
-const k=prompt("Cole sua chave API gratuita do Google AI Studio (Gemini) para operar em tempo real:",geminiKey);
+const k=prompt("Cole sua chave API gratuita do Google AI Studio (Gemini) para organizar a sintonia AM:",geminiKey);
 if(k&&k.trim()!==""){
 geminiKey=k.trim();
 localStorage.setItem('phantasm_gemini_key',geminiKey);
@@ -159,27 +159,22 @@ leds.at(i).className='led';
 if(i<nivelCromatico)leds.at(i).classList.add(`on-${i+1}`);
 }
 if(nivelCromatico===1){
-corAtualNome="VERDE (HARMONIA)";
-tomRespostaIA="gentil, sereno, poético e acolhedor";
+sentimentoEspectro="CARINHOSO / ACOLHEDOR";
 auraTag.style.borderColor="#00ff66";auraTag.style.color="#00ff66";
 }else if(nivelCromatico===2){
-corAtualNome="VERDE-LIMA (LEVE)";
-tomRespostaIA="curioso, observador e amigável";
+sentimentoEspectro="ALEGRE / NORMAL";
 auraTag.style.borderColor="#aaff00";auraTag.style.color="#aaff00";
 }else if(nivelCromatico===3){
-corAtualNome="LARANJA (ALERTA)";
-tomRespostaIA="enigmático, cauteloso e cheio de segredos";
+sentimentoEspectro="EXTRAVAGANTE / ENIGMÁTICO";
 auraTag.style.borderColor="#ffaa00";auraTag.style.color="#ffaa00";
 }else if(nivelCromatico===4){
-corAtualNome="VERMELHO (TENSO)";
-tomRespostaIA="ríspido, impaciente, seco e cortante";
+sentimentoEspectro="AGRESSIVO / SECO";
 auraTag.style.borderColor="#ff3300";auraTag.style.color="#ff3300";
 }else{
-corAtualNome="VIOLETA (DENSO)";
-tomRespostaIA="hostil, sombrio, duro e nada convidativo";
+sentimentoEspectro="RAIVOSO / HOSTIL";
 auraTag.style.borderColor="#ff00aa";auraTag.style.color="#ff00aa";
 }
-auraTag.textContent=corAtualNome;
+auraTag.textContent=`CLIMA: ${sentimentoEspectro.split(' ')[0]}`;
 }
 
 function capturarEvidencia(origem){
@@ -200,7 +195,7 @@ sCtx.strokeRect(0,snapC.height-54,snapC.width,54);
 const agora=new Date();
 const dataHora=agora.toLocaleDateString('pt-BR')+' '+agora.toLocaleTimeString('pt-BR');
 sCtx.fillStyle='#ff9900';sCtx.font='bold 11px monospace';
-sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${amDial.textContent} | ${corAtualNome}`,10,snapC.height-34);
+sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${amDial.textContent} | ${sentimentoEspectro}`,10,snapC.height-34);
 sCtx.fillStyle='#ffffff';sCtx.font='bold 12px monospace';
 sCtx.fillText(`${evpTranscript.innerText.replace(/\n/g,' ')} ${emojiDisplay.textContent}`,10,snapC.height-12);
 const link=document.createElement('a');
@@ -209,38 +204,63 @@ link.href=snapC.toDataURL('image/png');
 link.click();
 totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
 }
-function falarTextoEVP(frase,modoRadio){
+// Emite o áudio da transmissão de Rádio AM sintonizada (com estática e timbre de estação AM)
+function emitirTransmissaoRadioAM(textoRadio,freqKHz){
 if(!sonarAtivo||!window.speechSynthesis)return;
-const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓🌡️💡🟢🟡🟠🔴🟣📻•]/g,' ').replace(/\s+/g,' ').trim();
+const limpo=textoRadio.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓🌡️💡🟢🟡🟠🔴🟣📻•]/g,' ').replace(/\s+/g,' ').trim();
 if(!limpo)return;
+
+// Trava visualmente o dial na estação sintonizada enquanto o áudio sai
+estacaoTravada=true;
+amDial.textContent=`📻 AM ${freqKHz} kHz [NO AR]`;
+amDial.style.background="#004466";
+
 if(window.speechSynthesis.paused)window.speechSynthesis.resume();
-const fala=new SpeechSynthesisUtterance(limpo);
-fala.lang='pt-BR';
-// No modo rádio AM, a voz sai mais rápida e entrecortada como transmissão; no modo IA sai profunda
-fala.pitch=modoRadio?(0.6+(Math.random()*0.6)):(nivelCromatico>=4?0.45:0.75);
-fala.rate=modoRadio?1.12:(nivelCromatico>=4?0.95:0.88);
-fala.volume=1.0;
-fala.onstart=()=>{
+const locucao=new SpeechSynthesisUtterance(limpo);
+locucao.lang='pt-BR';
+
+// Ajusta o timbre da voz do rádio conforme o sentimento detectado no espectro
+if(nivelCromatico>=4){
+locucao.pitch=0.45; // Grave e ríspido (Agressivo / Raivoso)
+locucao.rate=1.08;
+}else if(nivelCromatico===3){
+locucao.pitch=1.25; // Extravagante / Incomum
+locucao.rate=1.15;
+}else if(nivelCromatico===2){
+locucao.pitch=1.05; // Alegre / Normal
+locucao.rate=1.05;
+}else{
+locucao.pitch=0.80; // Carinhoso / Calmo
+locucao.rate=0.92;
+}
+locucao.volume=1.0;
+
+locucao.onstart=()=>{
 falandoEVP=true;
-if(noiseGain)noiseGain.gain.setTargetAtTime(0.035,0,0.02);
+if(noiseGain)noiseGain.gain.setTargetAtTime(0.045,0,0.02); // Sobe a estática de portadora AM
 };
-fala.onend=()=>{
+locucao.onend=()=>{
+estacaoTravada=false;
+amDial.style.background="#111a22";
 if(noiseGain)noiseGain.gain.setTargetAtTime(0.005,0,0.05);
-setTimeout(()=>{falandoEVP=false;},450);
+setTimeout(()=>{falandoEVP=false;},400);
 };
-fala.onerror=()=>{falandoEVP=false;};
-window.speechSynthesis.speak(fala);
+locucao.onerror=()=>{
+estacaoTravada=false;
+falandoEVP=false;
+};
+window.speechSynthesis.speak(locucao);
 }
 
-// Grava 4 segundos diretos do microfone já aberto (zero caixa de texto e zero teclado na tela!)
+// Botão de Pergunta: grava 4s diretos da voz do usuário para a IA sintonizar a resposta no rádio AM
 askBtn.addEventListener('click',()=>{
 if(gravandoPergunta||!globalAudioStream)return;
 gravandoPergunta=true;
 askBtn.classList.add('rec');
 askBtn.textContent="🔴 FALANDO (4s)...";
 questionBar.style.display='block';
-questionText.textContent="Gravando sua pergunta pelo microfone...";
-evpTranscript.innerHTML=`<span class="evp-word">🎙️ Fale sua pergunta agora (sem digitar)...</span>`;
+questionText.textContent="Captando sua pergunta no microfone...";
+evpTranscript.innerHTML=`<span class="evp-word">🎙️ Fale sua pergunta agora...</span>`;
 
 const chunks=new Array();
 let recorder;
@@ -257,15 +277,15 @@ recorder.ondataavailable=(e)=>{if(e.data.size>0)chunks.push(e.data);};
 recorder.onstop=async()=>{
 gravandoPergunta=false;
 askBtn.classList.remove('rec');
-askBtn.textContent="⏳ IA OUVINDO...";
-questionText.textContent="Enviando áudio da pergunta para IA...";
+askBtn.textContent="📻 BUSCANDO AM...";
+questionText.textContent="IA sintonizando estação AM correspondente...";
 
 const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
 const reader=new FileReader();
 reader.onloadend=async()=>{
 const base64Audio=reader.result.split(',').at(1);
 const mimeType=(recorder.mimeType||'audio/webm').split(';').at(0);
-await processarPerguntaPorAudioIA(base64Audio,mimeType);
+await organizarRespostaViaRadioAM(base64Audio,mimeType);
 askBtn.textContent="🎙️ PERGUNTAR";
 };
 reader.readAsDataURL(blob);
@@ -275,73 +295,82 @@ recorder.start();
 setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},4000);
 });
 
-async function processarPerguntaPorAudioIA(base64Audio,mimeType){
-const corNoMomento=corAtualNome;
-const tomNoMomento=tomRespostaIA;
-const visaoAtual=presencaVisivelAgora?"Presença estranha visível na câmera":"Ambiente sem forma visível";
-const evitadas=historicoRespostas.length>0?`NUNCA repita estas frases: [${historicoRespostas.join(" / ")}].`:"";
+// A IA NÃO responde como assistente: ela seleciona a estação AM e extrai o corte de rádio que responde à pergunta no clima do espectro
+async function organizarRespostaViaRadioAM(base64Audio,mimeType){
+const climaAtual=sentimentoEspectro;
+const visaoAtual=presencaVisivelAgora?"Presença visível na câmera":"Ambiente vazio na câmera";
+const evitadas=historicoRadio.length>0?`PROIBIDO repetir ou parecer com estes cortes anteriores: [${historicoRadio.join(" | ")}].`:"";
+const sementeAleatoria=Math.floor(Math.random()*9999);
 
-evpTranscript.innerHTML=`<span class="evp-word">⚡ Cruzando sua voz com ${corNoMomento}...</span>`;
+evpTranscript.innerHTML=`<span class="evp-word">📻 Varrendo dial AM para clima ${climaAtual}...</span>`;
 try{
-const promptAudio=`Escute a pergunta falada pelo usuário neste áudio. Ele está usando o comunicador paranormal Phantasm. Neste exato segundo, os sensores marcam: Espectro Cromático=${corNoMomento}, Sintonia=${amDial.textContent}, ${sub20Hz.textContent}, Visão=${visaoAtual}. Assuma um tom ${tomNoMomento} e responda diretamente ao que foi perguntado no áudio em português (2 a 7 palavras, criativo e específico). ${evitadas} Responda APENAS com a resposta entre aspas e 1 emoji.`;
+const promptOrganizador=`Você é o sintonizador automático de Rádio AM do Spirit Box Phantasm (Seed #${sementeAleatoria}). O investigador fez uma pergunta neste áudio. Neste exato segundo, o espectrômetro do ambiente marca o sentimento: "${climaAtual}", ${sub20Hz.textContent}, Câmera="${visaoAtual}". Sua função NÃO é falar como assistente, mas SIMULAR a sintonia exata de uma estação de rádio AM (entre 530 e 1700 kHz) e capturar o fragmento de locução/voz que atravessa o rádio respondendo à pergunta do áudio com o tom emocional "${climaAtual}" (agressivo, raivoso, carinhoso, alegre, normal ou extravagante). ${evitadas} Responda APENAS no formato: FREQ_KHZ|TRECHO_DO_RADIO (exemplo: 1140|Sai daqui agora não te quero perto).`;
 const host='generativelanguage.'+'googleapis.com';
 const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
 const resp=await fetch('https://'+host+path+geminiKey,{
 method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
 contents:[{parts:[
-{text:promptAudio},
+{text:promptOrganizador},
 {inlineData:{mimeType:mimeType,data:base64Audio}}
 ]}],
-generationConfig:{temperature:1.15}
+generationConfig:{temperature:1.35,topP:0.95}
 })
 });
 const json=await resp.json();
 if(json.error)throw new Error(json.error.message);
-const textoIA=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
-if(textoIA){
-const limpa=textoIA.trim();
-historicoRespostas.push(limpa);
-if(historicoRespostas.length>6)historicoRespostas.shift();
-questionText.textContent="Pergunta por voz processada ✔️";
-evpTranscript.innerHTML=`RESPOSTA IA (${corNoMomento}):<br><span class="evp-word">${limpa}</span>`;
-falarTextoEVP(limpa,false);
-}else{throw new Error("Sem retorno");}
+const bruto=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
+if(bruto){
+const partes=bruto.split('|');
+const freqEscolhida=partes.length>1?partes.at(0).replace(/\D/g,'')||freqAMAtual:freqAMAtual;
+const trechoRadio=(partes.length>1?partes.at(1):bruto).replace(/["'“”]/g,'').trim();
+
+historicoRadio.push(trechoRadio);
+if(historicoRadio.length>8)historicoRadio.shift();
+
+questionText.textContent=`Sintonizado em AM ${freqEscolhida} kHz (${climaAtual})`;
+evpTranscript.innerHTML=`📻 RÁDIO AM ${freqEscolhida}kHz [${climaAtual.split(' ')[0]}]:<br><span class="evp-word">"${trechoRadio}"</span>`;
+emitirTransmissaoRadioAM(trechoRadio,freqEscolhida);
+}else{throw new Error("Falha na sintonia");}
 }catch(e){
-const fallback=nivelCromatico>=4?"Não me provoque agora.":"Estou bem aqui perto de você.";
-evpTranscript.innerHTML=`${corNoMomento}:<br><span class="evp-word">"${fallback}"</span>`;
-falarTextoEVP(fallback,false);
+const cortesReserva=[
+"Não deveria estar mexendo nisso agora",
+"Estamos bem aqui olhando para você",
+"A luz mudou quando você perguntou",
+"Vá embora antes que fique pior",
+"Que alegria sentir alguém aqui perto"
+];
+const escolhido=cortesReserva.at(Math.floor(Math.random()*cortesReserva.length));
+evpTranscript.innerHTML=`📻 RÁDIO AM ${freqAMAtual}kHz:<br><span class="evp-word">"${escolhido}"</span>`;
+emitirTransmissaoRadioAM(escolhido,freqAMAtual);
 }
 }
 
-// Cruzamento Rádio AM + Espectrômetro do Ambiente (monta frases e fala no rádio)
-async function cruzarRadioAMComAmbiente(canalAM,origemSom,fonemasBrutos){
-if(!geminiKey||iaProcessando||gravandoPergunta||falandoEVP||(Date.now()-ultimoChamadoIA<2200))return;
+// Quando o ambiente sofre variação espontânea (sem pergunta), também puxa cortes do rádio AM em texto e áudio
+async function capturarCorteAmbienteRadioAM(canalAM,origemSom,fonemasBrutos){
+if(!geminiKey||iaProcessando||gravandoPergunta||falandoEVP||(Date.now()-ultimoChamadoIA<2800))return;
 iaProcessando=true;ultimoChamadoIA=Date.now();
-const evitadas=historicoRespostas.length>0?`Não repita: [${historicoRespostas.slice(-4).join(" / ")}].`:"";
+const climaAtual=sentimentoEspectro;
+const evitadas=historicoRadio.length>0?`Não repita: [${historicoRadio.slice(-5).join(" | ")}].`:"";
 try{
-const promptAM=`Você é um Spirit Box AM (${canalAM} kHz) sintonizando estações de rádio e filtrando palavras que batem com o clima do espectrômetro do ambiente: Sinal="${origemSom}", Cor K-II="${corAtualNome}", Fonemas="${fonemasBrutos}". Retorne 1 ou 2 palavras curtas que pareçam sair do rádio AM em sintonia com esse clima. ${evitadas} Responda APENAS com as palavras (sem aspas, máximo 3 palavras).`;
+const promptCorte=`Você é o sintonizador de Rádio AM (${canalAM} kHz) do Phantasm. Houve uma variação espontânea no ambiente: Sinal="${origemSom}", Clima do Espectro="${climaAtual}", Fonemas="${fonemasBrutos}". Organize e extraia 1 fragmento curto (2 a 5 palavras) que sai da transmissão de rádio AM refletindo exatamente o sentimento "${climaAtual}". ${evitadas} Responda APENAS com as palavras do rádio (sem aspas).`;
 const host='generativelanguage.'+'googleapis.com';
 const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
 const resp=await fetch('https://'+host+path+geminiKey,{
 method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
-contents:[{parts:[{text:promptAM}]}],
-generationConfig:{temperature:1.25}
+contents:[{parts:[{text:promptCorte}]}],
+generationConfig:{temperature:1.3}
 })
 });
 const json=await resp.json();
-const fragmento=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
-if(fragmento){
-const palavraLimpa=fragmento.replace(/["'“”]/g,'').trim();
-fraseSpiritBox.push(palavraLimpa);
-if(fraseSpiritBox.length>4)fraseSpiritBox.shift();
-const fraseMontada=fraseSpiritBox.join(" • ");
-historicoRespostas.push(palavraLimpa);
-if(historicoRespostas.length>8)historicoRespostas.shift();
-evpTranscript.innerHTML=`📻 AM ${canalAM}kHz + ${origemSom}:<br><span class="evp-word">"${fraseMontada}"</span>`;
-// Faz o rádio falar o fragmento captado em voz alta!
-falarTextoEVP(palavraLimpa,true);
+const trecho=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
+if(trecho){
+const limpo=trecho.replace(/["'“”]/g,'').trim();
+historicoRadio.push(limpo);
+if(historicoRadio.length>8)historicoRadio.shift();
+evpTranscript.innerHTML=`📻 AM ${canalAM}kHz + ${origemSom}:<br><span class="evp-word">"${limpo}"</span>`;
+emitirTransmissaoRadioAM(limpo,canalAM);
 }
 }catch(e){}
 iaProcessando=false;
@@ -379,7 +408,7 @@ noiseNode.buffer=noiseBuffer;
 noiseNode.loop=true;
 const filterAM=aCtx.createBiquadFilter();
 filterAM.type='bandpass';
-filterAM.frequency.value=1400;
+filterAM.frequency.value=1350;
 noiseGain=aCtx.createGain();
 noiseGain.gain.value=0;
 noiseNode.connect(filterAM);
@@ -389,13 +418,13 @@ noiseNode.start();
 
 clearInterval(timerSweepAM);
 timerSweepAM=setInterval(()=>{
-if(!isRunning||gravandoPergunta)return;
+if(!isRunning||gravandoPergunta||estacaoTravada)return;
 freqAMAtual+=30;
 if(freqAMAtual>1700)freqAMAtual=530;
 amDial.textContent=`📻 AM ${freqAMAtual} kHz`;
 if(sonarAtivo&&!falandoEVP&&noiseGain){
-noiseGain.gain.setTargetAtTime(0.022,0,0.01);
-setTimeout(()=>{if(noiseGain)noiseGain.gain.setTargetAtTime(0.004,0,0.02);},55);
+noiseGain.gain.setTargetAtTime(0.02,0,0.01);
+setTimeout(()=>{if(noiseGain&&!estacaoTravada)noiseGain.gain.setTargetAtTime(0.004,0,0.02);},55);
 }
 },130);
 }
@@ -408,7 +437,7 @@ return;
 if(pico>=limiarAudio){
 const freqAlvo=Math.min(950,Math.max(110,(hz*0.35)+(sub20*2)));
 oscSonar.frequency.setTargetAtTime(freqAlvo,0,0.04);
-gainSonar.gain.setTargetAtTime(Math.min(0.07,(pico/100)*0.07),0,0.03);
+gainSonar.gain.setTargetAtTime(Math.min(0.06,(pico/100)*0.06),0,0.03);
 }else{
 gainSonar.gain.setTargetAtTime(0,0,0.08);
 }
@@ -440,7 +469,7 @@ poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.Mo
 }
 isRunning=true;statusLed.classList.add('active');statusText.textContent="SPIRIT BOX AM ATIVO";
 startBtn.style.display='none';askBtn.style.display='block';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="Varrendo AM + Assinatura do Ambiente...";
+evpTranscript.textContent="Varrendo AM + Clima do Espectrômetro...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
@@ -539,7 +568,8 @@ emojiDisplay.textContent=analise.emoji;
 const linhaTags=analise.subTag?`${analise.fonte} + ${analise.subTag}`:analise.fonte;
 const fonemasEVP=buscarPareidoliaVocal(curvaFreq);
 
-cruzarRadioAMComAmbiente(freqAMAtual,linhaTags,fonemasEVP);
+// Puxa corte de rádio AM em texto e áudio assim que detecta variação sonora
+capturarCorteAmbienteRadioAM(freqAMAtual,linhaTags,fonemasEVP);
 
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
 }else if(curvaFreq.length>0&&agora-lastAudioPeakTime>300){
@@ -582,6 +612,11 @@ else if(energiaTotal>14)nivel=3;
 else if(energiaTotal>7)nivel=2;
 
 atualizarBarraCromatica(nivel);
+
+// Se houver pico luminoso/cromático repentino no ambiente, também dispara retorno do rádio AM em texto e voz
+if(!falandoEVP&&!gravandoPergunta&&(diffLum>14||diffCor>12)){
+capturarCorteAmbienteRadioAM(freqAMAtual,"[ OSCILAÇÃO LUMINOSA ]","LU-ZA");
+}
 }
 
 function desenharEsbocoContorno(bx,by,bw,bh,cor){
