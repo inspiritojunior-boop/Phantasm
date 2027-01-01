@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Phantasm - Scanner EVP & Pareidolia</title>
+  <title>Phantasm - Scanner EVP</title>
   <script>
     function carregarIA(caminho) {
       const s = document.createElement('script');
@@ -17,32 +17,22 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: monospace; }
     body { background-color: #05080a; color: #00ffcc; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-    
     header { padding: 8px 10px; background: #0a1118; border-bottom: 1px solid #00ffcc44; display: flex; justify-content: space-between; align-items: center; font-size: 11px; }
     .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff3333; display: inline-block; margin-right: 5px; }
     .status-dot.active { background: #00ffcc; box-shadow: 0 0 8px #00ffcc; }
-
     #viewport { position: relative; flex: 1; width: 100%; background: #000; display: flex; justify-content: center; align-items: center; overflow: hidden; }
     video { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: contrast(135%) grayscale(60%); }
     canvas#overlay { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: 2; pointer-events: none; }
-
-    /* Alerta de Cruzamento */
     #sync-alert { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(255, 0, 85, 0.85); color: #fff; padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 12px; z-index: 3; display: none; border: 1px solid #fff; white-space: nowrap; }
-
-    /* Painel EVP sobreposto na câmera (Luzes, Emoji e Texto) */
     #evp-hud { position: absolute; bottom: 10px; left: 10px; right: 10px; background: rgba(5, 12, 18, 0.82); border: 1px solid #00ffcc55; border-radius: 6px; padding: 8px; z-index: 3; display: flex; flex-direction: column; gap: 6px; }
     .evp-top-row { display: flex; justify-content: space-between; align-items: center; }
-    
     .lights { display: flex; gap: 8px; align-items: center; font-size: 11px; font-weight: bold; }
     .light-box { padding: 4px 8px; border-radius: 4px; background: #111a22; color: #556677; border: 1px solid #223344; transition: 0.2s; }
     .light-box.yes-on { background: #00ff66; color: #002200; box-shadow: 0 0 12px #00ff66; border-color: #fff; }
     .light-box.no-on { background: #ff0044; color: #fff; box-shadow: 0 0 12px #ff0044; border-color: #fff; }
-
-    #emoji-display { font-size: 26px; line-height: 1; filter: drop-shadow(0 0 4px rgba(0,255,204,0.5)); }
-    
+    #emoji-display { font-size: 26px; line-height: 1; }
     #evp-text-box { background: #020508; border: 1px solid #00ffcc33; padding: 6px 8px; border-radius: 4px; min-height: 36px; max-height: 54px; overflow-y: auto; font-size: 13px; color: #ffffff; }
     .evp-label { font-size: 10px; color: #00ffccaa; display: block; margin-bottom: 2px; }
-
     #bottom-panel { background: #0a1118; border-top: 1px solid #00ffcc44; padding: 8px 10px; z-index: 4; }
     canvas#spectrogram { width: 100%; height: 50px; background: #020406; border: 1px solid #00ffcc33; display: block; margin-bottom: 8px; }
     .controls { display: flex; flex-direction: column; gap: 6px; }
@@ -53,25 +43,21 @@
   </style>
 </head>
 <body>
-
   <header>
     <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO INÍCIO</span></div>
     <div id="fps-counter">IA: OFF</div>
   </header>
-
   <div id="viewport">
     <div id="sync-alert">⚡ ANOMALIA SINCRONIZADA</div>
     <video id="webcam" autoplay playsinline muted></video>
     <canvas id="overlay"></canvas>
-
-    <!-- HUD de Interpretação EVP -->
     <div id="evp-hud">
       <div class="evp-top-row">
         <div class="lights">
           <div id="light-yes" class="light-box">SIM</div>
           <div id="light-no" class="light-box">NÃO</div>
         </div>
-        <div id="emoji-display" title="Estado do Ambiente">📡</div>
+        <div id="emoji-display">📡</div>
       </div>
       <div id="evp-text-box">
         <span class="evp-label">INTERPRETAÇÃO EVP (ÁUDIO AMBIENTE):</span>
@@ -79,7 +65,6 @@
       </div>
     </div>
   </div>
-
   <div id="bottom-panel">
     <canvas id="spectrogram"></canvas>
     <div class="controls">
@@ -90,7 +75,6 @@
       <button id="start-btn">Iniciar Scanner EVP</button>
     </div>
   </div>
-
   <script>
     const video = document.getElementById('webcam');
     const overlay = document.getElementById('overlay');
@@ -104,8 +88,6 @@
     const statusText = document.getElementById('status-text');
     const fpsCounter = document.getElementById('fps-counter');
     const syncAlert = document.getElementById('sync-alert');
-
-    // Elementos EVP
     const lightYes = document.getElementById('light-yes');
     const lightNo = document.getElementById('light-no');
     const emojiDisplay = document.getElementById('emoji-display');
@@ -135,10 +117,8 @@
         await new Promise((resolve) => video.onloadedmetadata = resolve);
         overlay.width = video.videoWidth;
         overlay.height = video.videoHeight;
-
         setupAudio(stream);
         setupSpeechEVP();
-
         isRunning = true;
         statusLed.classList.add('active');
         statusText.textContent = "ESCANEANDO EVP";
@@ -152,43 +132,33 @@
       }
     });
 
-    // Motor de Transcrição EVP (Pareidolia Auditiva -> Palavras, Luzes e Emojis)
     function setupSpeechEVP() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
         evpTranscript.textContent = "Reconhecimento de voz não suportado neste navegador.";
         return;
       }
-
       const recognition = new SpeechRecognition();
       recognition.lang = 'pt-BR';
       recognition.continuous = true;
       recognition.interimResults = true;
-
       recognition.onresult = (event) => {
         let textoAtual = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
           textoAtual += event.results[i][0].transcript;
         }
-        
         if (textoAtual.trim() !== '') {
           evpTranscript.textContent = `"${textoAtual.trim()}"`;
           interpretarSentimentoEVP(textoAtual.toLowerCase());
         }
       };
-
-      // Reinicia automaticamente caso o navegador pause a escuta no silêncio
       recognition.onend = () => {
-        if (isRunning) {
-          try { recognition.start(); } catch(e) {}
-        }
+        if (isRunning) { try { recognition.start(); } catch(e) {} }
       };
-
       recognition.start();
     }
 
     function interpretarSentimentoEVP(texto) {
-      // Aciona luzes Sim / Não baseado nas palavras interpretadas
       if (texto.includes('sim') || texto.includes('aqui') || texto.includes('estou') || texto.includes('verdade') || texto.includes('pode')) {
         acionarLuz('yes');
         emojiDisplay.textContent = '🟢';
@@ -196,8 +166,6 @@
         acionarLuz('no');
         emojiDisplay.textContent = '🛑';
       }
-
-      // Interpreta emoção pelas palavras
       if (texto.includes('medo') || texto.includes('socorro') || texto.includes('frio') || texto.includes('escuro')) {
         emojiDisplay.textContent = '😨';
       } else if (texto.includes('raiva') || texto.includes('ódio') || texto.includes('mal')) {
@@ -209,3 +177,18 @@
       }
     }
 
+    function acionarLuz(tipo) {
+      lightYes.classList.remove('yes-on');
+      lightNo.classList.remove('no-on');
+      if (tipo === 'yes') lightYes.classList.add('yes-on');
+      if (tipo === 'no') lightNo.classList.add('no-on');
+      setTimeout(() => {
+        lightYes.classList.remove('yes-on');
+        lightNo.classList.remove('no-on');
+      }, 2500);
+    }
+
+    function setupAudio(stream) {
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
