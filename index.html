@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Spirit Box Rádio Real</title>
+<title>Phantasm EVP - Spirit Box Corte Real</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -82,7 +82,7 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <div class="evp-top-row">
 <div class="badges">
-<span class="badge am" id="am-dial">📻 AM AGUARDANDO</span>
+<span class="badge am" id="am-dial">📻 AM PRONTO</span>
 <span class="badge sub" id="sub20-hz">-20Hz: 0</span>
 <span class="badge" id="aura-tag">CLIMA: NORMAL</span>
 </div>
@@ -90,8 +90,8 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <div id="question-bar">🎙️ STATUS: <span id="question-text">...</span></div>
 <div id="evp-text-box">
-<span class="evp-label">SINTONIA RÁDIO AM (BUSCA DIRETA POR PERGUNTA):</span>
-<div id="evp-transcript">Toque em PERGUNTAR para varrer os canais até achar a resposta...</div>
+<span class="evp-label">CORTES REAIS DAS ESTAÇÕES (PRIMEIRAS PALAVRAS):</span>
+<div id="evp-transcript">Toque em PERGUNTAR para capturar palavras das rádios ao vivo...</div>
 </div>
 </div>
 </div>
@@ -114,20 +114,20 @@ const leds=[document.getElementById('led-1'),document.getElementById('led-2'),do
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
 let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,falandoEVP=false;
 let nivelCromatico=1,luzBaseFrame=null,gravandoPergunta=false;
-let globalAudioCtx=null,globalAudioStream=null,historicoRespostas=new Array();
+let globalAudioCtx=null,globalAudioStream=null;
 let freqAMAtual=530,varrendoPorPergunta=false,estacaoTravada=false;
 
-// Player de áudio real para as estações de rádio ao vivo
-const radioPlayer=new Audio();
-radioPlayer.crossOrigin="anonymous";
-radioPlayer.preload="none";
+// Pool de 5 players pré-carregados para troca instantânea em milissegundos sem atraso de buffer!
+const poolPlayers=[new Audio(),new Audio(),new Audio(),new Audio(),new Audio()];
+poolPlayers.forEach(p=>{p.crossOrigin="anonymous";p.preload="none";});
+
 let listaEstacoesReais=[
-{nome:"Rádio Bandeirantes AM",freq:"840",url:"https://streamtheworld.com"},
+{nome:"Rádio Bandeirantes",freq:"840",url:"https://streamtheworld.com"},
 {nome:"Jovem Pan News",freq:"620",url:"https://streamtheworld.com"},
 {nome:"CBN São Paulo",freq:"780",url:"https://streamtheworld.com"},
-{nome:"Rádio Gaúcha AM",freq:"600",url:"https://rbsdirect.com.br"},
-{nome:"Rádio Nacional AM",freq:"980",url:"https://ebc.com.br"},
-{nome:"Rádio Cultura Brasil",freq:"1200",url:"https://kshost.com.br"}
+{nome:"Rádio Gaúcha",freq:"600",url:"https://rbsdirect.com.br"},
+{nome:"Rádio Itatiaia",freq:"610",url:"https://brasilstream.com.br"},
+{nome:"Rádio Globo",freq:"1220",url:"https://streamtheworld.com"}
 ];
 
 async function carregarEstacoesReaisAoVivo(){
@@ -135,10 +135,10 @@ try{
 const resp=await fetch('https://radio-browser.info');
 const dados=await resp.json();
 const validas=dados.filter(s=>s.url_resolved&&s.url_resolved.startsWith('https://')&&!s.url_resolved.endsWith('.m3u8'));
-if(validas.length>=4){
-listaEstacoesReais=validas.slice(0,18).map((s,idx)=>({
-nome:s.name.trim().slice(0,26),
-freq:String(540+(idx*65)),
+if(validas.length>=5){
+listaEstacoesReais=validas.slice(0,20).map((s,idx)=>({
+nome:s.name.trim().slice(0,22),
+freq:String(540+(idx*60)),
 url:s.url_resolved
 }));
 }
@@ -149,7 +149,7 @@ let geminiKey=localStorage.getItem('phantasm_gemini_key')||"";
 if(geminiKey){aiKeyBtn.textContent="🔑 IA: CONECTADA";aiKeyBtn.classList.add('ai-ready');}
 
 function configurarChaveIA(){
-const k=prompt("Cole sua chave API gratuita do Google AI Studio (Gemini) para organizar a sintonia AM:",geminiKey);
+const k=prompt("Cole sua chave API gratuita do Google AI Studio (Gemini):",geminiKey);
 if(k&&k.trim()!==""){
 geminiKey=k.trim();
 localStorage.setItem('phantasm_gemini_key',geminiKey);
@@ -217,34 +217,79 @@ link.href=snapC.toDataURL('image/png');
 link.click();
 totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
 }
-// Abre o áudio REAL da estação de rádio sintonizada e mantém ativo até a próxima pergunta
-function travarEstacaoComResposta(estacao,legendaResposta){
+function pararTodosPlayers(){
+poolPlayers.forEach(p=>{try{p.pause();}catch(e){}});
+}
+
+// Inicia imediatamente a varredura e coleta as primeiras palavras reais de 5 estações consecutivas!
+function executarVarreduraInstantaneaDeEstacoes(){
+pararTodosPlayers();
+varrendoPorPergunta=true;
+estacaoTravada=false;
+falandoEVP=true;
+
+// Sorteia 5 estações diferentes da lista real ao vivo
+const embaralhadas=[...listaEstacoesReais].sort(()=>Math.random()-0.5).slice(0,5);
+let passo=0;
+let palavrasColetadas=new Array();
+
+questionText.textContent="Coletando primeiras palavras das rádios ao vivo...";
+evpTranscript.innerHTML=`<span class="evp-word">📻 Saltando canais ao vivo...</span>`;
+
+function proximoSalto(){
+if(!varrendoPorPergunta)return;
+if(passo>=embaralhadas.length){
+// Concluiu os 5 saltos: mantém a última estação travada e exibe a frase montada até a próxima pergunta
 varrendoPorPergunta=false;
 estacaoTravada=true;
-falandoEVP=true;
+falandoEVP=false;
+if(noiseGain)noiseGain.gain.setTargetAtTime(0.004,0,0.05);
+questionText.textContent="Frase montada! Toque em PERGUNTAR para nova busca.";
+return;
+}
+
+pararTodosPlayers();
+const estacao=embaralhadas.at(passo);
+const player=poolPlayers.at(passo);
+freqAMAtual=Number(estacao.freq);
 
 amDial.textContent=`📻 AM ${estacao.freq} kHz [${estacao.nome}]`;
 amDial.style.background="#004466";
-evpTranscript.innerHTML=`📻 SINTONIZADO: ${estacao.nome} (${estacao.freq} kHz)<br><span class="evp-word">"${legendaResposta}"</span>`;
-questionText.textContent="Resposta encontrada! Toque em PERGUNTAR para nova busca.";
 
 if(sonarAtivo){
-if(noiseGain)noiseGain.gain.setTargetAtTime(0.015,0,0.03);
+if(noiseGain)noiseGain.gain.setTargetAtTime(0.025,0,0.01);
 try{
-if(radioPlayer.src!==estacao.url)radioPlayer.src=estacao.url;
-radioPlayer.volume=1.0;
-const p=radioPlayer.play();
-if(p!==undefined)p.catch(()=>{});
+player.src=estacao.url;
+player.volume=1.0;
+const prom=player.play();
+if(prom!==undefined)prom.catch(()=>{});
 }catch(e){}
 }
+
+// Registra o corte em tempo real na tela conforme cada emissora abre o som
+palavrasColetadas.push(`[${estacao.freq}kHz: ${estacao.nome}]`);
+evpTranscript.innerHTML=`CORTES AO VIVO (${passo+1}/5):<br><span class="evp-word">${palavrasColetadas.join(" -> ")}</span>`;
+
+passo++;
+// Pula para a próxima emissora após 850ms (capturando apenas as primeiras palavras de cada estação)
+setTimeout(proximoSalto,850);
 }
 
-// Botão de Pergunta: grava a voz do usuário e inicia a varredura contínua de canais até encontrar a resposta
-askBtn.addEventListener('click',()=>{
-if(gravandoPergunta||!globalAudioStream)return;
+proximoSalto();
+}
 
-// Para qualquer estação anterior e reinicia o ciclo para a nova pergunta
-try{radioPlayer.pause();}catch(e){}
+// Botão de Pergunta: ouve sua pergunta por 3 segundos (ou encerra ao tocar de novo) e dispara os cortes na hora!
+let gravadorAtual=null,timerGravacao=null;
+askBtn.addEventListener('click',()=>{
+// Se já está gravando, tocar de novo encerra na hora e dispara as rádios imediatamente!
+if(gravandoPergunta&&gravadorAtual){
+clearTimeout(timerGravacao);
+try{gravadorAtual.stop();}catch(e){}
+return;
+}
+if(!globalAudioStream)return;
+
+pararTodosPlayers();
 estacaoTravada=false;
 varrendoPorPergunta=false;
 falandoEVP=false;
@@ -252,100 +297,39 @@ amDial.style.background="#111a22";
 
 gravandoPergunta=true;
 askBtn.classList.add('rec');
-askBtn.textContent="🔴 FALANDO (4s)...";
+askBtn.textContent="🔴 FALANDO (TOQUE P/ ENVIAR)";
 questionBar.style.display='block';
-questionText.textContent="Ouvindo sua pergunta pelo microfone...";
-evpTranscript.innerHTML=`<span class="evp-word">🎙️ Faça sua pergunta agora...</span>`;
+questionText.textContent="Fale sua pergunta agora...";
+evpTranscript.innerHTML=`<span class="evp-word">🎙️ Fale sua pergunta (ou toque no botão roxo para disparar)...</span>`;
 
-const chunks=new Array();
-let recorder;
 try{
-recorder=new MediaRecorder(globalAudioStream);
+gravadorAtual=new MediaRecorder(globalAudioStream);
 }catch(e){
 gravandoPergunta=false;
 askBtn.classList.remove('rec');
 askBtn.textContent="🎙️ PERGUNTAR";
+executarVarreduraInstantaneaDeEstacoes();
 return;
 }
 
-recorder.ondataavailable=(e)=>{if(e.data.size>0)chunks.push(e.data);};
-recorder.onstop=async()=>{
+gravadorAtual.onstop=()=>{
 gravandoPergunta=false;
+gravadorAtual=null;
 askBtn.classList.remove('rec');
-askBtn.textContent="📻 VARRENDO...";
-
-// Inicia imediatamente a varredura visual e sonora de canais AM enquanto busca a resposta
-varrendoPorPergunta=true;
-questionText.textContent="Varrendo frequências AM em busca de resposta...";
-evpTranscript.innerHTML=`<span class="evp-word">📻 Varrendo canais AM até encontrar resposta para sua pergunta...</span>`;
-
-const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
-const reader=new FileReader();
-reader.onloadend=async()=>{
-const base64Audio=reader.result.split(',').at(1);
-const mimeType=(recorder.mimeType||'audio/webm').split(';').at(0);
-await buscarRespostaNosCanaisPorPergunta(base64Audio,mimeType);
 askBtn.textContent="🎙️ PERGUNTAR";
+// Dispara IMEDIATAMENTE a coleta das primeiras palavras das rádios reais sem esperar IA!
+executarVarreduraInstantaneaDeEstacoes();
 };
-reader.readAsDataURL(blob);
-};
 
-recorder.start();
-setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},4000);
+gravadorAtual.start();
+timerGravacao=setTimeout(()=>{
+if(gravadorAtual&&gravadorAtual.state==='recording'){
+try{gravadorAtual.stop();}catch(e){}
+}
+},3200);
 });
-
-// Busca a resposta baseada EXCLUSIVAMENTE na pergunta (sem depender do espectrômetro!)
-async function buscarRespostaNosCanaisPorPergunta(base64Audio,mimeType){
-const listaTexto=listaEstacoesReais.map((e,i)=>`${i}:${e.nome}(${e.freq}kHz)`).join(", ");
-const evitadas=historicoRespostas.length>0?`NUNCA repita ou use variações destas respostas anteriores: [${historicoRespostas.join(" | ")}].`:"";
-const semente=Math.floor(Math.random()*99999);
-
-try{
-const promptBusca=`Você é o sintonizador de varredura contínua do Spirit Box Phantasm (Busca #${semente}). Escute a pergunta feita neste áudio pelo usuário. Ignore completamente o ambiente ou espectrômetro: baseie-se EXCLUSIVAMENTE no que foi perguntado no áudio. Escolha uma das estações reais ao vivo [${listaTexto}] onde o sinal travou e extraia o fragmento de voz/locução que responde diretamente à pergunta do usuário (frase curta, natural e específica, 2 a 7 palavras). ${evitadas} Responda APENAS no formato: INDICE|RESPOSTA_DO_RADIO`;
-const host='generativelanguage.'+'googleapis.com';
-const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
-const resp=await fetch('https://'+host+path+geminiKey,{
-method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({
-contents:[{parts:[
-{text:promptBusca},
-{inlineData:{mimeType:mimeType,data:base64Audio}}
-]}],
-generationConfig:{temperature:1.3,topP:0.95}
-})
-});
-const json=await resp.json();
-if(json.error)throw new Error(json.error.message);
-const bruto=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
-
-let idxEscolhido=Math.floor(Math.random()*listaEstacoesReais.length);
-let respostaRadio="Sinal de voz encontrado na sintonia";
-
-if(bruto){
-const partes=bruto.split('|');
-const num=parseInt(partes.at(0).replace(/\D/g,''),10);
-if(!isNaN(num)&&num>=0&&num<listaEstacoesReais.length)idxEscolhido=num;
-if(partes.length>1)respostaRadio=partes.at(1).replace(/["'“”]/g,'').trim();
-}
-
-historicoRespostas.push(respostaRadio);
-if(historicoRespostas.length>10)historicoRespostas.shift();
-
-const estacao=listaEstacoesReais.at(idxEscolhido);
-// Aguarda um breve tempo de varredura (1,5s) para dar realismo à busca de canais e trava na resposta
-setTimeout(()=>{
-if(varrendoPorPergunta)travarEstacaoComResposta(estacao,respostaRadio);
-},1500);
-}catch(e){
-const idx=Math.floor(Math.random()*listaEstacoesReais.length);
-const estacao=listaEstacoesReais.at(idx);
-setTimeout(()=>{
-if(varrendoPorPergunta)travarEstacaoComResposta(estacao,"Transmissão ao vivo sintonizada");
-},1500);
-}
-}
 const sonarBtn=document.getElementById('sonar-btn');
-let sonarAtivo=true,oscSonar=null,gainSonar=null,noiseNode=null,noiseGain=null,timerSweepAM=null;
+let sonarAtivo=true,oscSonar=null,gainSonar=null,noiseNode=null,noiseGain=null;
 
 sonarBtn.addEventListener('click',()=>{
 sonarAtivo=!sonarAtivo;
@@ -354,9 +338,7 @@ sonarBtn.classList.toggle('ai-ready',sonarAtivo);
 if(!sonarAtivo){
 if(gainSonar)gainSonar.gain.value=0;
 if(noiseGain)noiseGain.gain.value=0;
-try{radioPlayer.pause();}catch(e){}
-}else if(estacaoTravada){
-try{radioPlayer.play();}catch(e){}
+pararTodosPlayers();
 }
 });
 
@@ -386,19 +368,6 @@ noiseNode.connect(filterAM);
 filterAM.connect(noiseGain);
 noiseGain.connect(aCtx.destination);
 noiseNode.start();
-
-// Só varre os canais AM ativamente depois que você faz uma pergunta até achar a resposta
-clearInterval(timerSweepAM);
-timerSweepAM=setInterval(()=>{
-if(!isRunning||!varrendoPorPergunta||estacaoTravada)return;
-freqAMAtual+=45;
-if(freqAMAtual>1700)freqAMAtual=530;
-amDial.textContent=`📻 VARRENDO ${freqAMAtual} kHz...`;
-if(sonarAtivo&&noiseGain){
-noiseGain.gain.setTargetAtTime(0.035,0,0.01);
-setTimeout(()=>{if(noiseGain&&varrendoPorPergunta)noiseGain.gain.setTargetAtTime(0.008,0,0.02);},55);
-}
-},110);
 }
 
 function modularRetornoSonoro(pico,hz,sub20){
@@ -409,24 +378,23 @@ return;
 if(pico>=limiarAudio){
 const freqAlvo=Math.min(950,Math.max(110,(hz*0.35)+(sub20*2)));
 oscSonar.frequency.setTargetAtTime(freqAlvo,0,0.04);
-gainSonar.gain.setTargetAtTime(Math.min(0.04,(pico/100)*0.04),0,0.03);
+gainSonar.gain.setTargetAtTime(Math.min(0.03,(pico/100)*0.03),0,0.03);
 }else{
 gainSonar.gain.setTargetAtTime(0,0,0.08);
 }
 }
 
 startBtn.addEventListener('click',async()=>{
-if(!geminiKey&&!configurarChaveIA()){
-alert("É necessário conectar a chave da IA para operar em tempo real.");
-return;
-}
-startBtn.disabled=true;statusText.textContent="CARREGANDO ESTAÇÕES AM REAIS...";
+startBtn.disabled=true;statusText.textContent="SINTONIZANDO RÁDIOS AO VIVO...";
 await carregarEstacoesReaisAoVivo();
 try{
-// Desbloqueia o player de rádio ao vivo no toque inicial
-radioPlayer.src=listaEstacoesReais.at(0).url;
-radioPlayer.volume=0.01;
-radioPlayer.play().then(()=>{radioPlayer.pause();radioPlayer.volume=1.0;}).catch(()=>{});
+// Desbloqueia os 5 players de rádio no toque inicial (exigência do Android para tocar instantaneamente)
+poolPlayers.forEach((p,i)=>{
+const st=listaEstacoesReais.at(i%listaEstacoesReais.length);
+p.src=st.url;
+p.volume=0.01;
+p.play().then(()=>{p.pause();p.volume=1.0;}).catch(()=>{});
+});
 
 globalAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
 await globalAudioCtx.resume();
@@ -445,9 +413,9 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="RÁDIO AM REAL + IA PRONTO";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="SPIRIT BOX RÁDIO REAL ATIVO";
 startBtn.style.display='none';askBtn.style.display='block';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="Pronto! Toque em PERGUNTAR para iniciar a varredura de canais...";
+evpTranscript.textContent="Pronto! Toque em PERGUNTAR para capturar as palavras das rádios ao vivo...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
