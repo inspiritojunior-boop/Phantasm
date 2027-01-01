@@ -116,7 +116,10 @@ video.srcObject=videoStream;
 await new Promise((r)=>video.onloadedmetadata=r);
 overlay.width=video.videoWidth;overlay.height=video.videoHeight;
 procCanvas.width=video.videoWidth;procCanvas.height=video.videoHeight;
+await tf.setBackend('webgl');
+await tf.ready();
 model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
