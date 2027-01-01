@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Comunicador IA</title>
+<title>Phantasm EVP - Spirit Box AM & IA</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -36,6 +36,7 @@ canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index
 .badges{display:flex;gap:4px;font-size:9px;align-items:center;flex-wrap:wrap}
 .badge{padding:2px 5px;border-radius:3px;background:#111a22;border:1px solid #00ffcc44;color:#00ffcc}
 .badge.sub{border-color:#aa00ff;color:#dd88ff}
+.badge.am{border-color:#00aaff;color:#66ccff;font-weight:bold}
 #emoji-display{font-size:22px;line-height:1}
 #question-bar{background:#160c24;border:1px solid #aa00ff66;padding:4px 7px;border-radius:4px;font-size:11px;color:#e0aaff;display:none}
 #evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:5px 7px;border-radius:4px;min-height:46px;font-size:12px;color:#fff;line-height:1.35}
@@ -59,14 +60,14 @@ button:disabled{background:#334444;color:#889999}
 <header>
 <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO</span></div>
 <div class="hdr-right">
-<button id="sonar-btn" class="mini-btn ai-ready">🔊 SOM: ON</button>
+<button id="sonar-btn" class="mini-btn ai-ready">🔊 AM/SOM: ON</button>
 <button id="ai-key-btn" class="mini-btn">🔑 IA: OFF</button>
 <span id="snap-counter">FOTOS: 0</span>
 </div>
 </header>
 <div id="viewport">
 <div id="flash-fx"></div>
-<div id="sync-alert">⚠️ SINAL DE PRESENÇA + SOM</div>
+<div id="sync-alert">⚠️ SINAL DE PRESENÇA + RÁDIO AM</div>
 <video id="webcam" autoplay playsinline muted></video>
 <canvas id="overlay"></canvas>
 <div id="evp-hud">
@@ -79,6 +80,7 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <div class="evp-top-row">
 <div class="badges">
+<span class="badge am" id="am-dial">📻 AM 530 kHz</span>
 <span class="badge sub" id="sub20-hz">-20Hz: 0</span>
 <span class="badge" id="aura-tag">ENERGIA: NEUTRA</span>
 </div>
@@ -86,8 +88,8 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <div id="question-bar">❓ PERGUNTA: <span id="question-text">...</span></div>
 <div id="evp-text-box">
-<span class="evp-label">LEITURA CROMÁTICA & RESPOSTA EVP DA IA:</span>
-<div id="evp-transcript">Conecte a chave da IA e inicie o scanner...</div>
+<span class="evp-label">VARREDURA AM + AMBIENTE & RESPOSTA IA:</span>
+<div id="evp-transcript">Conecte a chave da IA e inicie o Spirit Box...</div>
 </div>
 </div>
 </div>
@@ -97,7 +99,7 @@ button:disabled{background:#334444;color:#889999}
 <div class="slider-row"><label for="sensitivity">Sensib. Silhueta: <span id="sens-val">20%</span></label><input type="range" id="sensitivity" min="5" max="60" value="20"></div>
 <div class="slider-row"><label for="audio-sens">Sensib. Áudio: <span id="audio-val">85%</span></label><input type="range" id="audio-sens" min="10" max="100" value="85"></div>
 <div class="btn-row">
-<button id="start-btn" class="act-btn">Iniciar Scanner IA</button>
+<button id="start-btn" class="act-btn">Iniciar Spirit Box IA</button>
 <button id="ask-btn" class="act-btn ask-btn">🎙️ PERGUNTAR</button>
 <button id="mode-btn" class="act-btn mode-btn">AUTO: OFF</button>
 <button id="snap-btn" class="act-btn cam-btn">📷 FOTO</button>
@@ -105,12 +107,13 @@ button:disabled{background:#334444;color:#889999}
 </div>
 </div>
 <script>
-const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),askBtn=document.getElementById('ask-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),aiKeyBtn=document.getElementById('ai-key-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),audioSlider=document.getElementById('audio-sens'),audioVal=document.getElementById('audio-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),auraTag=document.getElementById('aura-tag'),sub20Hz=document.getElementById('sub20-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx'),questionBar=document.getElementById('question-bar'),questionText=document.getElementById('question-text');
+const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),askBtn=document.getElementById('ask-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),aiKeyBtn=document.getElementById('ai-key-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),audioSlider=document.getElementById('audio-sens'),audioVal=document.getElementById('audio-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),auraTag=document.getElementById('aura-tag'),sub20Hz=document.getElementById('sub20-hz'),amDial=document.getElementById('am-dial'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx'),questionBar=document.getElementById('question-bar'),questionText=document.getElementById('question-text');
 const leds=[document.getElementById('led-1'),document.getElementById('led-2'),document.getElementById('led-3'),document.getElementById('led-4'),document.getElementById('led-5')];
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
 let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array(),falandoEVP=false;
 let nivelCromatico=1,corAtualNome="VERDE (CALMA)",tomRespostaIA="acolhedor, calmo e revelador",luzBaseFrame=null,aguardandoRespostaEVP=false,perguntaAtual="",timerJanelaResposta=null;
-let globalAudioCtx=null,globalAudioStream=null,micPausado=false,presencaVisivelAgora=false,historicoRespostas=new Array();
+let globalAudioCtx=null,globalAudioStream=null,micLiberado=false,presencaVisivelAgora=false,historicoRespostas=new Array();
+let freqAMAtual=530,fraseSpiritBox=new Array(),ultimoCorteAM=0;
 
 let geminiKey=localStorage.getItem('phantasm_gemini_key')||"";
 if(geminiKey){aiKeyBtn.textContent="🔑 IA: CONECTADA";aiKeyBtn.classList.add('ai-ready');}
@@ -195,7 +198,7 @@ sCtx.strokeRect(0,snapC.height-54,snapC.width,54);
 const agora=new Date();
 const dataHora=agora.toLocaleDateString('pt-BR')+' '+agora.toLocaleTimeString('pt-BR');
 sCtx.fillStyle='#ff9900';sCtx.font='bold 11px monospace';
-sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${corAtualNome}`,10,snapC.height-34);
+sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${amDial.textContent} | ${corAtualNome}`,10,snapC.height-34);
 sCtx.fillStyle='#ffffff';sCtx.font='bold 12px monospace';
 sCtx.fillText(`${evpTranscript.innerText.replace(/\n/g,' ')} ${emojiDisplay.textContent}`,10,snapC.height-12);
 const link=document.createElement('a');
@@ -206,7 +209,7 @@ totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
 }
 function falarTextoEVP(frase){
 if(!sonarAtivo||!window.speechSynthesis)return;
-const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓🌡️💡🟢🟡🟠🔴🟣]/g,'').trim();
+const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓🌡️💡🟢🟡🟠🔴🟣📻]/g,'').trim();
 if(!limpo)return;
 if(window.speechSynthesis.paused)window.speechSynthesis.resume();
 const fala=new SpeechSynthesisUtterance(limpo);
@@ -220,15 +223,33 @@ fala.onerror=()=>{falandoEVP=false;};
 window.speechSynthesis.speak(fala);
 }
 
-// Libera a faixa física do microfone do espectrograma para o SpeechRecognition funcionar no Android
-function alternarMicrofoneEspectrograma(ativo){
-if(!globalAudioStream)return;
-globalAudioStream.getAudioTracks().forEach(track=>{track.enabled=ativo;});
-micPausado=!ativo;
+// Fecha fisicamente a faixa do microfone do espectrograma para o Android liberar o ditado por voz
+async function liberarHardwareMicParaPergunta(){
+micLiberado=true;
+if(globalAudioStream){
+globalAudioStream.getTracks().forEach(t=>t.stop());
+globalAudioStream=null;
+}
+if(globalAudioCtx&&globalAudioCtx.state!=='closed'){
+try{await globalAudioCtx.close();}catch(e){}
+globalAudioCtx=null;
+}
+}
+
+async function religarHardwareMicEspectrograma(){
+if(!micLiberado)return;
+micLiberado=false;
+try{
+globalAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
+await globalAudioCtx.resume();
+iniciarRetornoSonoro(globalAudioCtx);
+globalAudioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+iniciarAnaliseCompleta(globalAudioCtx,globalAudioStream);
+}catch(e){}
 }
 
 let recAtivo=null,timerMicPergunta=null;
-askBtn.addEventListener('click',()=>{
+askBtn.addEventListener('click',async()=>{
 if(recAtivo){
 try{recAtivo.stop();}catch(e){}
 return;
@@ -240,14 +261,16 @@ if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
 return;
 }
 
-// Desliga temporariamente o microfone do espectrograma para destravar o ditado no celular
-alternarMicrofoneEspectrograma(false);
-askBtn.textContent="🔴 FALE AGORA...";
+askBtn.textContent="🔓 ABRINDO MIC...";
 questionBar.style.display='block';
-questionText.textContent="Ouvindo sua pergunta...";
-evpTranscript.innerHTML=`<span class="evp-word">🎙️ Fale sua pergunta agora...</span>`;
+questionText.textContent="Liberando microfone...";
+await liberarHardwareMicParaPergunta();
 
 setTimeout(()=>{
+askBtn.textContent="🔴 FALE AGORA...";
+questionText.textContent="Fale sua pergunta agora...";
+evpTranscript.innerHTML=`<span class="evp-word">🎙️ Microfone livre! Faça sua pergunta...</span>`;
+
 const rec=new SR();
 recAtivo=rec;
 rec.lang='pt-BR';
@@ -262,17 +285,17 @@ textoCaptado+=e.results.at(i).at(0).transcript;
 questionText.textContent=`"${textoCaptado}"`;
 };
 
-const finalizarEscuta=()=>{
+const finalizarEscuta=async()=>{
 clearTimeout(timerMicPergunta);
 recAtivo=null;
-alternarMicrofoneEspectrograma(true);
+await religarHardwareMicEspectrograma();
 if(textoCaptado.trim()!==""){
 iniciarLeituraPergunta(textoCaptado.trim());
 }else{
 askBtn.textContent="🎙️ PERGUNTAR";
-const p=prompt("Não captei voz. Digite sua pergunta aqui:");
+const p=prompt("Nenhuma voz detectada. Digite sua pergunta:");
 if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
-else{questionBar.style.display='none';evpTranscript.textContent="Monitorando espectro cromático...";}
+else{questionBar.style.display='none';evpTranscript.textContent="Varredura AM ativa...";}
 }
 };
 
@@ -281,15 +304,15 @@ rec.onend=finalizarEscuta;
 
 try{
 rec.start();
-timerMicPergunta=setTimeout(()=>{try{rec.stop();}catch(e){finalizarEscuta();}},5000);
+timerMicPergunta=setTimeout(()=>{try{rec.stop();}catch(e){finalizarEscuta();}},5500);
 }catch(e){
 recAtivo=null;
-alternarMicrofoneEspectrograma(true);
+religarHardwareMicEspectrograma();
 askBtn.textContent="🎙️ PERGUNTAR";
 const p=prompt("Digite sua pergunta:");
 if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
 }
-},250);
+},300);
 });
 
 function iniciarLeituraPergunta(texto){
@@ -298,11 +321,11 @@ questionBar.style.display='block';
 questionText.textContent=`"${perguntaAtual}"`;
 aguardandoRespostaEVP=true;
 askBtn.textContent="⚡ LENDO ENERGIA...";
-evpTranscript.innerHTML=`<span class="evp-word">📡 Analisando espectro cromático para responder...</span>`;
+evpTranscript.innerHTML=`<span class="evp-word">📡 Cruzando pergunta com espectro e rádio AM...</span>`;
 clearTimeout(timerJanelaResposta);
 timerJanelaResposta=setTimeout(()=>{
-if(aguardandoRespostaEVP)dispararRespostaCromatica("Leitura direta do espectro");
-},1500);
+if(aguardandoRespostaEVP)dispararRespostaCromatica(`Sintonia AM ${freqAMAtual}kHz + Espectro`);
+},1400);
 }
 
 function dispararRespostaCromatica(gatilho){
@@ -316,12 +339,12 @@ sintetizarRespostaPergunta(gatilho);
 async function sintetizarRespostaPergunta(gatilho){
 const corNoMomento=corAtualNome;
 const tomNoMomento=tomRespostaIA;
-const visaoAtual=presencaVisivelAgora?"Presença estranha visível na câmera":"Ambiente aparentemente vazio na câmera";
-const evitadas=historicoRespostas.length>0?`NUNCA repita ou use variações destas frases já ditas: [${historicoRespostas.join(" / ")}].`:"";
+const visaoAtual=presencaVisivelAgora?"Presença estranha visível na câmera":"Ambiente vazio na câmera";
+const evitadas=historicoRespostas.length>0?`NUNCA repita estas frases: [${historicoRespostas.join(" / ")}].`:"";
 
-evpTranscript.innerHTML=`<span class="evp-word">⚡ Energia ${corNoMomento} • IA respondendo...</span>`;
+evpTranscript.innerHTML=`<span class="evp-word">⚡ ${corNoMomento} • IA formulando resposta...</span>`;
 try{
-const promptResp=`Você é uma entidade/presença se comunicando através do scanner paranormal Phantasm. Um investigador perguntou: "${perguntaAtual}". Contexto físico exato deste segundo: Espectro Cromático=${corNoMomento} (${gatilho}), ${sub20Hz.textContent}, Visão=${visaoAtual}. Assuma um tom ${tomNoMomento}. Responda diretamente à pergunta do investigador de forma criativa, específica e imprevisível em português (2 a 7 palavras). ${evitadas} Responda APENAS com a resposta entre aspas e 1 emoji.`;
+const promptResp=`Você é o núcleo inteligente do comunicador Phantasm. O usuário fez esta pergunta direta: "${perguntaAtual}". Leitura exata dos sensores neste milissegundo: Espectro Cromático=${corNoMomento}, Gatilho=${gatilho}, ${sub20Hz.textContent}, Câmera=${visaoAtual}. Assuma um tom ${tomNoMomento}. Responda diretamente à pergunta de forma criativa, específica e imprevisível em português (2 a 7 palavras). ${evitadas} Responda APENAS com a resposta entre aspas e 1 emoji.`;
 const host='generativelanguage.'+'googleapis.com';
 const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
 const resp=await fetch('https://'+host+path+geminiKey,{
@@ -338,78 +361,114 @@ if(textoIA){
 const limpa=textoIA.trim();
 historicoRespostas.push(limpa);
 if(historicoRespostas.length>6)historicoRespostas.shift();
-evpTranscript.innerHTML=`ESPECTRO ${corNoMomento}:<br><span class="evp-word">${limpa}</span>`;
+evpTranscript.innerHTML=`RESPOSTA IA (${corNoMomento}):<br><span class="evp-word">${limpa}</span>`;
 falarTextoEVP(limpa);
 }else{throw new Error("Sem retorno da IA");}
 }catch(e){
-const fallback=nivelCromatico>=4?"Não me provoque agora.":"Estou observando você daqui.";
+const fallback=nivelCromatico>=4?"Não insista nessa pergunta.":"Sinto sua presença perto de mim.";
 evpTranscript.innerHTML=`${corNoMomento}:<br><span class="evp-word">"${fallback}"</span>`;
 falarTextoEVP(fallback);
 }
 }
 
-async function interpretarMesclaComIA(origemSom,subInfo,fonemasBrutos){
-if(!geminiKey||iaProcessando||aguardandoRespostaEVP||micPausado||(Date.now()-ultimoChamadoIA<3200))return;
+// Cruzamento de Sintonia Rádio AM + Assinatura do Ambiente (forma frases aleatórias em milissegundos)
+async function cruzarRadioAMComAmbiente(canalAM,origemSom,fonemasBrutos){
+if(!geminiKey||iaProcessando||aguardandoRespostaEVP||micLiberado||(Date.now()-ultimoChamadoIA<2400))return;
 iaProcessando=true;ultimoChamadoIA=Date.now();
-const evitadas=historicoRespostas.length>0?`Evite repetir: [${historicoRespostas.slice(-3).join(" / ")}].`:"";
-evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">⏳ IA lendo espectro ${corAtualNome}...</span>`;
+const evitadas=historicoRespostas.length>0?`Não repita: [${historicoRespostas.slice(-3).join(" / ")}].`:"";
 try{
-const promptIA=`Você é o decodificador EVP em tempo real do Phantasm. Leitura: Fonte="${origemSom}", Energia="${corAtualNome}", Fonemas="${fonemasBrutos}". Com tom ${tomRespostaIA}, transforme esses fonemas em uma palavra ou frase curta e única (1 a 4 palavras) em português. ${evitadas} Responda APENAS com o texto entre aspas e 1 emoji.`;
+const promptAM=`Você é um Spirit Box P-SB7 cruzando varredura rápida de rádio AM (${canalAM} kHz) com a assinatura do ambiente (${origemSom}, clima ${corAtualNome}, fonemas captados "${fonemasBrutos}"). Selecione 1 ou 2 palavras fragmentadas que pareçam atravessar a estática do rádio em sintonia com o clima do ambiente. ${evitadas} Responda APENAS com as palavras captadas (sem aspas longas, máximo 3 palavras).`;
 const host='generativelanguage.'+'googleapis.com';
 const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
 const resp=await fetch('https://'+host+path+geminiKey,{
 method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
-contents:[{parts:[{text:promptIA}]}],
-generationConfig:{temperature:1.1}
+contents:[{parts:[{text:promptAM}]}],
+generationConfig:{temperature:1.25}
 })
 });
 const json=await resp.json();
-const textoIA=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
-if(textoIA){
-const limpa=textoIA.trim();
-historicoRespostas.push(limpa);
-if(historicoRespostas.length>6)historicoRespostas.shift();
-evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">EVP IA: ${limpa}</span>`;
-falarTextoEVP(limpa);
+const fragmento=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
+if(fragmento){
+const palavraLimpa=fragmento.replace(/["'“”]/g,'').trim();
+fraseSpiritBox.push(palavraLimpa);
+if(fraseSpiritBox.length>4)fraseSpiritBox.shift();
+const fraseMontada=fraseSpiritBox.join(" • ");
+historicoRespostas.push(palavraLimpa);
+if(historicoRespostas.length>8)historicoRespostas.shift();
+evpTranscript.innerHTML=`📻 AM ${canalAM}kHz + ${origemSom}:<br><span class="evp-word">"${fraseMontada}"</span>`;
+falarTextoEVP(palavraLimpa);
 }
-}catch(e){
-evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">ONDA: [${fonemasBrutos}]</span>`;
-}
+}catch(e){}
 iaProcessando=false;
 }
 const sonarBtn=document.getElementById('sonar-btn');
-let sonarAtivo=true,oscSonar=null,gainSonar=null;
+let sonarAtivo=true,oscSonar=null,gainSonar=null,noiseNode=null,noiseGain=null,timerSweepAM=null;
+
 sonarBtn.addEventListener('click',()=>{
 sonarAtivo=!sonarAtivo;
-sonarBtn.textContent=sonarAtivo?"🔊 SOM: ON":"🔇 SOM: OFF";
+sonarBtn.textContent=sonarAtivo?"🔊 AM/SOM: ON":"🔇 AM/SOM: OFF";
 sonarBtn.classList.toggle('ai-ready',sonarAtivo);
 if(!sonarAtivo){
 if(gainSonar)gainSonar.gain.value=0;
+if(noiseGain)noiseGain.gain.value=0;
 if(window.speechSynthesis)window.speechSynthesis.cancel();
 }
 });
 
+// Cria o chiado de varredura de dial AM (Spirit Box) e o oscilador de portadora
 function iniciarRetornoSonoro(aCtx){
 oscSonar=aCtx.createOscillator();
 gainSonar=aCtx.createGain();
-oscSonar.type='sine';
+oscSonar.type='sawtooth';
 oscSonar.frequency.value=180;
 gainSonar.gain.value=0;
 oscSonar.connect(gainSonar);
 gainSonar.connect(aCtx.destination);
 oscSonar.start();
+
+// Estática de rádio AM entre canais
+const bufferSize=aCtx.sampleRate*2;
+const noiseBuffer=aCtx.createBuffer(1,bufferSize,aCtx.sampleRate);
+const output=noiseBuffer.getChannelData(0);
+for(let i=0;i<bufferSize;i++){output[i]=Math.random()*2-1;}
+noiseNode=aCtx.createBufferSource();
+noiseNode.buffer=noiseBuffer;
+noiseNode.loop=true;
+const filterAM=aCtx.createBiquadFilter();
+filterAM.type='bandpass';
+filterAM.frequency.value=1400;
+noiseGain=aCtx.createGain();
+noiseGain.gain.value=0;
+noiseNode.connect(filterAM);
+filterAM.connect(noiseGain);
+noiseGain.connect(aCtx.destination);
+noiseNode.start();
+
+// Varredura rápida das estações AM (530 kHz a 1700 kHz a cada 140ms)
+clearInterval(timerSweepAM);
+timerSweepAM=setInterval(()=>{
+if(!isRunning||micLiberado)return;
+freqAMAtual+=30;
+if(freqAMAtual>1700)freqAMAtual=530;
+amDial.textContent=`📻 AM ${freqAMAtual} kHz`;
+if(sonarAtivo&&!falandoEVP&&noiseGain){
+// Pulso curto de estática AM a cada troca de frequência
+noiseGain.gain.setTargetAtTime(0.018,0,0.01);
+setTimeout(()=>{if(noiseGain)noiseGain.gain.setTargetAtTime(0.004,0,0.02);},55);
+}
+},140);
 }
 
 function modularRetornoSonoro(pico,hz,sub20){
-if(!sonarAtivo||!gainSonar||!oscSonar||falandoEVP||micPausado){
+if(!sonarAtivo||!gainSonar||!oscSonar||falandoEVP||micLiberado){
 if(gainSonar)gainSonar.gain.setTargetAtTime(0,0,0.05);
 return;
 }
 if(pico>=limiarAudio){
 const freqAlvo=Math.min(950,Math.max(110,(hz*0.35)+(sub20*2)));
 oscSonar.frequency.setTargetAtTime(freqAlvo,0,0.04);
-gainSonar.gain.setTargetAtTime(Math.min(0.09,(pico/100)*0.09),0,0.03);
+gainSonar.gain.setTargetAtTime(Math.min(0.07,(pico/100)*0.07),0,0.03);
 }else{
 gainSonar.gain.setTargetAtTime(0,0,0.08);
 }
@@ -420,7 +479,7 @@ if(!geminiKey&&!configurarChaveIA()){
 alert("É necessário conectar a chave da IA para operar em tempo real.");
 return;
 }
-startBtn.disabled=true;statusText.textContent="ATIVANDO DETECTOR CROMÁTICO...";
+startBtn.disabled=true;statusText.textContent="SINTONIZANDO RÁDIO AM & -20Hz...";
 try{
 globalAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
 await globalAudioCtx.resume();
@@ -439,9 +498,9 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="DETECTOR K-II ATIVO";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="SPIRIT BOX AM ATIVO";
 startBtn.style.display='none';askBtn.style.display='block';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="Monitorando espectro cromático. Toque em PERGUNTAR...";
+evpTranscript.textContent="Varrendo AM + Assinatura do Ambiente...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
@@ -497,8 +556,8 @@ const bLen=an.frequencyBinCount,freqArr=new Uint8Array(bLen),waveArr=new Uint8Ar
 specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||32;
 
 function loopAudio(){
+if(micLiberado)return;
 requestAnimationFrame(loopAudio);
-if(micPausado)return;
 an.getByteFrequencyData(freqArr);an.getByteTimeDomainData(waveArr);
 let pico=0;
 for(let i=0;i<waveArr.length;i+=2){const amp=Math.abs(waveArr.at(i)-128);if(amp>pico)pico=amp;}
@@ -533,7 +592,7 @@ if(picoHz>0)historicoPitch.push(picoHz);
 
 if(aguardandoRespostaEVP&&curvaFreq.length>=2){
 const fonemaRapido=buscarPareidoliaVocal(curvaFreq);
-dispararRespostaCromatica(`Pico Sonoro ${Math.round(picoHz)}Hz [${fonemaRapido}]`);
+dispararRespostaCromatica(`AM ${freqAMAtual}kHz + Pico ${Math.round(picoHz)}Hz [${fonemaRapido}]`);
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
 }
 }else{
@@ -546,7 +605,10 @@ ultimoEventoTime=agora;
 emojiDisplay.textContent=analise.emoji;
 const linhaTags=analise.subTag?`${analise.fonte} + ${analise.subTag}`:analise.fonte;
 const fonemasEVP=buscarPareidoliaVocal(curvaFreq);
-interpretarMesclaComIA(linhaTags,`-20Hz:${Math.round(sub20Val)}dB`,fonemasEVP);
+
+// Cruza o canal AM atual com a assinatura do ambiente quando há sintonia espectral
+cruzarRadioAMComAmbiente(freqAMAtual,linhaTags,fonemasEVP);
+
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
 }else if(curvaFreq.length>0&&agora-lastAudioPeakTime>300){
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
@@ -590,7 +652,7 @@ else if(energiaTotal>7)nivel=2;
 atualizarBarraCromatica(nivel);
 
 if(aguardandoRespostaEVP&&(diffLum>7||diffCor>6)){
-dispararRespostaCromatica(`Oscilação Luminosa/Cromática (ΔLum:${Math.round(diffLum)}, ΔCor:${Math.round(diffCor)})`);
+dispararRespostaCromatica(`AM ${freqAMAtual}kHz + Oscilação Cromática (ΔLum:${Math.round(diffLum)}, ΔCor:${Math.round(diffCor)})`);
 }
 }
 
