@@ -213,7 +213,7 @@ const v=vogs[Math.floor((aud20+sub20))%vogs.length];
 return c+v;
 }
 
-function classificarBiologicoEAmbiental(duracaoMs,sub20,vozHumanaEn,animalEn,agudoEn,energias){
+function classificarBiologicoEAmbiental(duracaoMs,sub20,vozHumanaEn,picoAnimal,picoAgudo,energias){
 const maxPico=Math.max(...energias);
 const mediaFreq=curvaFreq.reduce((a,b)=>a+b,0)/curvaFreq.length;
 let pulsos=0,variacaoTom=0;
@@ -223,13 +223,15 @@ variacaoTom+=Math.abs(curvaFreq[i]-curvaFreq[i-1]);
 }
 
 // 1. Sussurro (energia baixa + sopro agudo)
-if(maxPico<=9&&agudoEn>vozHumanaEn*0.8&&duracaoMs>=200)return{tag:"[ SUSSURRO ]",emoji:"🤫",biologico:true};
+if(maxPico<=9&&picoAgudo>vozHumanaEn&&duracaoMs>=200)return{tag:"[ SUSSURRO ]",emoji:"🤫",biologico:true};
 
-// 2. Vozes de Animais (pulsos agudos/médios rápidos entre 500Hz-4000Hz sem cadência de fala longa)
-if(animalEn>vozHumanaEn*1.25&&pulsos>=2&&duracaoMs<1200)return{tag:"[ VOZES DE ANIMAIS DETECTADAS ]",emoji:"🐾",biologico:true};
+// 2. Vozes de Animais (picos fortes entre 500Hz e 4000Hz: latidos, miados, pássaros)
+if(picoAnimal>vozHumanaEn*1.15&&duracaoMs>=120&&duracaoMs<=1800){
+return{tag:"[ VOZES DE ANIMAIS DETECTADAS ]",emoji:"🐾",biologico:true};
+}
 
-// 3. Voz Humana Detectada (harmônicos fundamentais 85-350Hz + formantes vocais)
-if(vozHumanaEn>animalEn*0.9&&vozHumanaEn>sub20&&duracaoMs>=320){
+// 3. Voz Humana Detectada (harmônicos fundamentais 85-450Hz + cadência de fala)
+if(vozHumanaEn>sub20&&duracaoMs>=300){
 const fala=vozLivreAtiva&&(Date.now()-tempoUltimaVoz<2500)?` "${vozLivreAtiva}"`:"";
 return{tag:`[ VOZ HUMANA DETECTADA ]${fala}`,emoji:"🗣️",biologico:true};
 }
@@ -237,7 +239,7 @@ return{tag:`[ VOZ HUMANA DETECTADA ]${fala}`,emoji:"🗣️",biologico:true};
 // 4. Sons Ambientais específicos
 if(duracaoMs<180&&maxPico>16)return{tag:"[ ESTALO ]",emoji:"💥",biologico:false};
 if(duracaoMs<260&&maxPico>10)return{tag:"[ BARULHOS ]",emoji:"🔊",biologico:false};
-if(sub20>vozHumanaEn*1.4&&duracaoMs>1100&&maxPico>15)return{tag:"[ TROVÃO ]",emoji:"⛈️",biologico:false};
+if(sub20>vozHumanaEn*1.3&&duracaoMs>1100&&maxPico>15)return{tag:"[ TROVÃO ]",emoji:"⛈️",biologico:false};
 if(sub20>vozHumanaEn*1.1&&duracaoMs>850&&pulsos>=2)return{tag:"[ CARRO / MOTO ]",emoji:"🚗",biologico:false};
 if(mediaFreq>0.58&&pulsos>=3&&duracaoMs>800)return{tag:"[ SIRENE ]",emoji:"🚨",biologico:false};
 if(duracaoMs>1400&&pulsos<=1&&mediaFreq>0.42)return{tag:"[ CHIADO ]",emoji:"📻",biologico:false};
@@ -263,25 +265,22 @@ an.getByteFrequencyData(freqArr);an.getByteTimeDomainData(waveArr);
 let pico=0;
 for(let i=0;i<waveArr.length;i+=2){const amp=Math.abs(waveArr[i]-128);if(amp>pico)pico=amp;}
 
-// Separa -20Hz (infrassom/subgrave) e +20Hz (voz humana 85-450Hz, animais 500-3500Hz, agudos >3500Hz)
-let sub20=0,cntSub=0,vozH=0,cntVoz=0,anim=0,cntAnim=0,agudo=0,cntAg=0;
+// Separa -20Hz e mede o PICO real nas faixas de voz humana (85-450Hz) e animais (500-4000Hz)
+let sub20=0,cntSub=0,picoVozH=0,picoAnim=0,picoAgudo=0;
 for(let i=1;i<bLen;i++){
-const hz=i*binHz;
-if(hz<=25){sub20+=freqArr[i];cntSub++;}
-else if(hz>25&&hz<=450){vozH+=freqArr[i];cntVoz++;}
-else if(hz>450&&hz<=3500){anim+=freqArr[i];cntAnim++;}
-else if(hz>3500&&hz<=12000){agudo+=freqArr[i];cntAg++;}
+const hz=i*binHz,val=freqArr[i];
+if(hz<=25){sub20+=val;cntSub++;}
+else if(hz>80&&hz<=450){if(val>picoVozH)picoVozH=val;}
+else if(hz>450&&hz<=4000){if(val>picoAnim)picoAnim=val;}
+else if(hz>4000&&hz<=12000){if(val>picoAgudo)picoAgudo=val;}
 }
 sub20=cntSub?sub20/cntSub:0;
-vozH=cntVoz?vozH/cntVoz:0;
-anim=cntAnim?anim/cntAnim:0;
-agudo=cntAg?agudo/cntAg:0;
 
-const audTotal=(vozH+anim+agudo)/3;
+const audTotal=(picoVozH+picoAnim+picoAgudo)/3;
 sub20Hz.textContent=`-20Hz:${Math.round(sub20)}dB`;
 aud20Hz.textContent=`+20Hz:${Math.round(audTotal)}dB`;
 
-const formatoInst=(anim+agudo)/(sub20+vozH+anim+agudo+1);
+const formatoInst=(picoAnim+picoAgudo)/(sub20+picoVozH+picoAnim+picoAgudo+1);
 const w=specCanvas.width,h=specCanvas.height;
 specCtx.drawImage(specCanvas,-2,0);
 specCtx.fillStyle='#020406';specCtx.fillRect(w-2,0,2,h);
@@ -294,11 +293,11 @@ if(pico>=limiarAudio){
 if(curvaFreq.length===0){inicioOnda=agora;silabasFusao="";}
 audioPeakActive=true;lastAudioPeakTime=agora;
 curvaFreq.push(formatoInst);picosEnergia.push(pico);
-if(silabasFusao.length<10)silabasFusao+=gerarFonemaFusao(sub20,audTotal,agudo);
+if(silabasFusao.length<10)silabasFusao+=gerarFonemaFusao(sub20,audTotal,picoAgudo);
 }else{
-if(curvaFreq.length>=2&&(agora-ultimoEventoTime>600)){
+if(curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
 const duracao=agora-inicioOnda;
-const res=classificarBiologicoEAmbiental(duracao,sub20,vozH,anim,agudo,picosEnergia);
+const res=classificarBiologicoEAmbiental(duracao,sub20,picoVozH,picoAnim,picoAgudo,picosEnergia);
 if(res){
 ultimoEventoTime=agora;
 eventType.textContent=res.biologico?"BIOLÓGICO / VOZ":"AMBIENTE";
@@ -396,3 +395,4 @@ requestAnimationFrame(detectFrame);
 </script>
 </body>
 </html>
+
