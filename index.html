@@ -19,14 +19,14 @@ header{padding:8px 10px;background:#0a1118;border-bottom:1px solid #00ffcc44;dis
 video{position:absolute;width:100%;height:100%;object-fit:cover;filter:contrast(135%) grayscale(60%)}
 canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none}
 #sync-alert{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(255,0,85,0.85);color:#fff;padding:5px 12px;border-radius:4px;font-weight:bold;font-size:12px;z-index:3;display:none;border:1px solid #fff;white-space:nowrap}
-#evp-hud{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(5,12,18,0.82);border:1px solid #00ffcc55;border-radius:6px;padding:8px;z-index:3;display:flex;flex-direction:column;gap:6px}
+#evp-hud{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(5,12,18,0.85);border:1px solid #00ffcc55;border-radius:6px;padding:8px;z-index:3;display:flex;flex-direction:column;gap:6px}
 .evp-top-row{display:flex;justify-content:space-between;align-items:center}
 .lights{display:flex;gap:8px;align-items:center;font-size:11px;font-weight:bold}
 .light-box{padding:4px 8px;border-radius:4px;background:#111a22;color:#556677;border:1px solid #223344;transition:0.2s}
 .light-box.yes-on{background:#00ff66;color:#002200;box-shadow:0 0 12px #00ff66;border-color:#fff}
 .light-box.no-on{background:#ff0044;color:#fff;box-shadow:0 0 12px #ff0044;border-color:#fff}
-#emoji-display{font-size:26px;line-height:1}
-#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:36px;max-height:54px;overflow-y:auto;font-size:13px;color:#fff}
+#emoji-display{font-size:28px;line-height:1}
+#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:42px;font-size:13px;color:#fff}
 .evp-label{font-size:10px;color:#00ffccaa;display:block;margin-bottom:2px}
 #bottom-panel{background:#0a1118;border-top:1px solid #00ffcc44;padding:8px 10px;z-index:4}
 canvas#spectrogram{width:100%;height:50px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:8px}
@@ -51,7 +51,7 @@ button:disabled{background:#334444;color:#889999}
 <div class="lights"><div id="light-yes" class="light-box">SIM</div><div id="light-no" class="light-box">NÃO</div></div>
 <div id="emoji-display">📡</div>
 </div>
-<div id="evp-text-box"><span class="evp-label">INTERPRETAÇÃO EVP (ÁUDIO AMBIENTE):</span><span id="evp-transcript">Aguardando ativação...</span></div>
+<div id="evp-text-box"><span class="evp-label">CODIFICADOR EVP (ESPECTRO -> TEXTO):</span><span id="evp-transcript">Aguardando ativação...</span></div>
 </div>
 </div>
 <div id="bottom-panel">
@@ -63,7 +63,11 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <script>
 const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),lightYes=document.getElementById('light-yes'),lightNo=document.getElementById('light-no'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
-let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0;
+let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,lastWordTime=0;
+
+const bancoGraves=["AQUI","ESTOU PERTO","ESCUTE","OLHE","SOMBRA","FRIO","NÃO VÁ","PARADO","ESPERE"];
+const bancoMedios=["SIM","OLÁ","QUEM ESTÁ AÍ","PERTO DE VOCÊ","VEJO VOCÊ","SINAL","RESPONDA","AGORA"];
+const bancoAgudos=["LUZ","SIM","CORRA","CUIDADO","ENERGIA","ALTO","PRESENÇA","ABERTO","LIVRE"];
 
 sensSlider.addEventListener('input',(e)=>{minConfidence=e.target.value/100;sensVal.textContent=e.target.value+'%';});
 
@@ -75,52 +79,70 @@ const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'envir
 video.srcObject=stream;
 await new Promise((r)=>video.onloadedmetadata=r);
 overlay.width=video.videoWidth;overlay.height=video.videoHeight;
-setupAudio(stream);setupSpeechEVP();
-isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO EVP";startBtn.style.display='none';evpTranscript.textContent="Ouvindo frequências do ambiente...";
+await setupAudio(stream);
+isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO EVP";startBtn.style.display='none';evpTranscript.textContent="Calibrando ruído ambiente...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
 
-function setupSpeechEVP(){
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(!SR){evpTranscript.textContent="Voz não suportada neste navegador.";return;}
-const rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=true;
-rec.onresult=(e)=>{let t='';for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;if(t.trim()!==''){evpTranscript.textContent='"'+t.trim()+'"';interpretar(t.toLowerCase());}};
-rec.onend=()=>{if(isRunning)try{rec.start();}catch(e){}};
-rec.start();
-}
-
-function interpretar(t){
-if(t.includes('sim')||t.includes('aqui')||t.includes('estou')||t.includes('verdade')||t.includes('pode')){luz('yes');emojiDisplay.textContent='🟢';}
-else if(t.includes('não')||t.includes('nao')||t.includes('sai')||t.includes('para')||t.includes('longe')){luz('no');emojiDisplay.textContent='🛑';}
-if(t.includes('medo')||t.includes('socorro')||t.includes('frio')||t.includes('escuro'))emojiDisplay.textContent='😨';
-else if(t.includes('raiva')||t.includes('ódio')||t.includes('mal'))emojiDisplay.textContent='😠';
-else if(t.includes('paz')||t.includes('bem')||t.includes('luz')||t.includes('amor'))emojiDisplay.textContent='😌';
-else if(t.includes('oi')||t.includes('olá')||t.includes('quem'))emojiDisplay.textContent='👻';
-}
-
 function luz(tipo){
 lightYes.classList.remove('yes-on');lightNo.classList.remove('no-on');
 if(tipo==='yes')lightYes.classList.add('yes-on');if(tipo==='no')lightNo.classList.add('no-on');
-setTimeout(()=>{lightYes.classList.remove('yes-on');lightNo.classList.remove('no-on');},2500);
+setTimeout(()=>{lightYes.classList.remove('yes-on');lightNo.classList.remove('no-on');},1800);
 }
 
-function setupAudio(stream){
-const aCtx=new(window.AudioContext||window.webkitAudioContext)(),src=aCtx.createMediaStreamSource(stream),an=aCtx.createAnalyser();
+function decodificarOnda(grave,medio,agudo,energia){
+const agora=Date.now();
+if(agora-lastWordTime<1600)return;
+lastWordTime=agora;
+let palavra="",emoji="👻";
+if(agudo>grave&&agudo>medio){
+palavra=bancoAgudos[Math.floor((energia*7)%bancoAgudos.length)];
+emoji=energia>90?"😨":"⚡";
+luz('yes');
+}else if(grave>agudo&&grave>medio){
+palavra=bancoGraves[Math.floor((energia*13)%bancoGraves.length)];
+emoji=energia>90?"😠":"🌑";
+luz('no');
+}else{
+palavra=bancoMedios[Math.floor((energia*11)%bancoMedios.length)];
+emoji="👁️";
+if(Math.round(energia)%2===0)luz('yes');
+}
+emojiDisplay.textContent=emoji;
+evpTranscript.textContent=`"${palavra}" [Freq: ${Math.round(energia)}Hz]`;
+}
+
+async function setupAudio(stream){
+const aCtx=new(window.AudioContext||window.webkitAudioContext)();
+if(aCtx.state==='suspended')await aCtx.resume();
+const src=aCtx.createMediaStreamSource(stream),an=aCtx.createAnalyser();
 an.fftSize=256;src.connect(an);
 const bLen=an.frequencyBinCount,dArr=new Uint8Array(bLen);
-specCanvas.width=specCanvas.offsetWidth;specCanvas.height=specCanvas.offsetHeight;
+specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||50;
+
 function draw(){
 if(!isRunning)return;requestAnimationFrame(draw);
 an.getByteFrequencyData(dArr);
-specCtx.putImageData(specCtx.getImageData(1,0,specCanvas.width-1,specCanvas.height),0,0);
-let vEn=0;const sH=specCanvas.height/bLen;
+const w=specCanvas.width,h=specCanvas.height;
+specCtx.drawImage(specCanvas,-1,0);
+specCtx.fillStyle='#020406';specCtx.fillRect(w-1,0,1,h);
+let grave=0,medio=0,agudo=0,maxVal=0;
+const sH=h/bLen;
 for(let i=0;i<bLen;i++){
-const v=dArr[i];if(i>=4&&i<=40)vEn+=v;
-specCtx.fillStyle=`hsl(${180-(v/255)*180},100%,${(v/255)*60}%)`;
-specCtx.fillRect(specCanvas.width-1,specCanvas.height-(i*sH),1,sH+1);
+const v=dArr[i];
+if(v>maxVal)maxVal=v;
+if(i<15)grave+=v;else if(i<45)medio+=v;else agudo+=v;
+if(v>5){
+specCtx.fillStyle=`hsl(${180-(v/255)*180},100%,${20+(v/255)*60}%)`;
+specCtx.fillRect(w-1,h-(i*sH),1,sH+1);
 }
-if((vEn/36)>65){audioPeakActive=true;lastAudioPeakTime=Date.now();}else if(Date.now()-lastAudioPeakTime>1000)audioPeakActive=false;
+}
+const mediaGeral=(grave+medio+agudo)/bLen;
+if(mediaGeral>18||maxVal>95){
+audioPeakActive=true;lastAudioPeakTime=Date.now();
+decodificarOnda(grave/15,medio/30,agudo/83,maxVal);
+}else if(Date.now()-lastAudioPeakTime>1000){audioPeakActive=false;}
 }
 draw();
 }
