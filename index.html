@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm - Scanner EVP</title>
+<title>Phantasm - Scanner EVP & Eventos</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -19,71 +19,108 @@ header{padding:8px 10px;background:#0a1118;border-bottom:1px solid #00ffcc44;dis
 video{position:absolute;width:100%;height:100%;object-fit:cover;filter:contrast(135%) grayscale(60%)}
 canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none}
 #sync-alert{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(255,0,85,0.85);color:#fff;padding:5px 12px;border-radius:4px;font-weight:bold;font-size:12px;z-index:3;display:none;border:1px solid #fff;white-space:nowrap}
-#evp-hud{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(5,12,18,0.88);border:1px solid #00ffcc55;border-radius:6px;padding:8px;z-index:3;display:flex;flex-direction:column;gap:6px}
+#evp-hud{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(5,12,18,0.9);border:1px solid #00ffcc55;border-radius:6px;padding:8px;z-index:3;display:flex;flex-direction:column;gap:6px}
 .evp-top-row{display:flex;justify-content:space-between;align-items:center}
-.lights{display:flex;gap:8px;align-items:center;font-size:11px;font-weight:bold}
-.light-box{padding:4px 8px;border-radius:4px;background:#111a22;color:#556677;border:1px solid #223344;transition:0.2s}
-.light-box.yes-on{background:#00ff66;color:#002200;box-shadow:0 0 12px #00ff66;border-color:#fff}
-.light-box.no-on{background:#ff0044;color:#fff;box-shadow:0 0 12px #ff0044;border-color:#fff}
-#emoji-display{font-size:28px;line-height:1}
-#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:42px;font-size:13px;color:#fff}
+.badges{display:flex;gap:6px;font-size:10px;align-items:center}
+.badge{padding:3px 6px;border-radius:3px;background:#111a22;border:1px solid #00ffcc44;color:#00ffcc}
+#emoji-display{font-size:26px;line-height:1}
+#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:46px;font-size:14px;color:#fff}
 .evp-label{font-size:10px;color:#00ffccaa;display:block;margin-bottom:2px}
 #bottom-panel{background:#0a1118;border-top:1px solid #00ffcc44;padding:8px 10px;z-index:4}
 canvas#spectrogram{width:100%;height:50px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:8px}
 .controls{display:flex;flex-direction:column;gap:6px}
 .slider-row{display:flex;justify-content:space-between;align-items:center;font-size:11px}
-input[type="range"]{width:55%;accent-color:#00ffcc}
-button{background:#00ffcc;color:#05080a;border:none;padding:10px;font-weight:bold;font-size:13px;border-radius:4px;cursor:pointer;text-transform:uppercase}
+input[type="range"]{width:50%;accent-color:#00ffcc}
+.btn-row{display:flex;gap:6px}
+button{flex:1;background:#00ffcc;color:#05080a;border:none;padding:10px;font-weight:bold;font-size:12px;border-radius:4px;cursor:pointer;text-transform:uppercase}
+button.train-btn{background:#ffaa00;color:#05080a;display:none}
+button.train-btn.recording{background:#ff0055;color:#fff}
 button:disabled{background:#334444;color:#889999}
 </style>
 </head>
 <body>
 <header>
 <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO INÍCIO</span></div>
-<div id="fps-counter">MIC: OFF</div>
+<div id="fps-counter">MOLDES: 6</div>
 </header>
 <div id="viewport">
-<div id="sync-alert">⚡ ANOMALIA SINCRONIZADA</div>
+<div id="sync-alert">⚡ FORMA + EVENTO SINCRONIZADO</div>
 <video id="webcam" autoplay playsinline muted></video>
 <canvas id="overlay"></canvas>
 <div id="evp-hud">
 <div class="evp-top-row">
-<div class="lights"><div id="light-yes" class="light-box">SIM</div><div id="light-no" class="light-box">NÃO</div></div>
+<div class="badges">
+<span class="badge" id="event-type">EVENTO: SILÊNCIO</span>
+<span class="badge" id="match-pct">AFINIDADE: 0%</span>
+</div>
 <div id="emoji-display">📡</div>
 </div>
-<div id="evp-text-box"><span class="evp-label">CODIFICADOR EVP (ESPECTRO -> TEXTO):</span><span id="evp-transcript">Aguardando ativação...</span></div>
+<div id="evp-text-box"><span class="evp-label">LEITURA AMBIENTAL & EVP:</span><span id="evp-transcript">Aguardando ativação...</span></div>
 </div>
 </div>
 <div id="bottom-panel">
 <canvas id="spectrogram"></canvas>
 <div class="controls">
-<div class="slider-row"><label for="sensitivity">Sensibilidade Visual: <span id="sens-val">20%</span></label><input type="range" id="sensitivity" min="5" max="60" value="20"></div>
-<button id="start-btn">Iniciar Scanner EVP</button>
+<div class="slider-row"><label for="sensitivity">Sensibilidade Silhueta: <span id="sens-val">20%</span></label><input type="range" id="sensitivity" min="5" max="60" value="20"></div>
+<div class="btn-row">
+<button id="start-btn">Iniciar Scanner</button>
+<button id="train-btn" class="train-btn">+ Treinar Som/Palavra</button>
+</div>
 </div>
 </div>
 <script>
-const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),lightYes=document.getElementById('light-yes'),lightNo=document.getElementById('light-no'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
-let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,lastWordTime=0;
+const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),trainBtn=document.getElementById('train-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),eventType=document.getElementById('event-type'),matchPct=document.getElementById('match-pct'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
+let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,gravandoMolde=false,palavraTreino="",curvaAtual=[],picosEnergia=[],inicioOnda=0,ultimoMatchTime=0,historicoBatidas=[];
 
-const palavrasGraves=["ESTOU AQUI","ESCUTE","OLHE ATRÁS","SOMBRA","FRIO","NÃO VÁ","PARADO","ESPERE","PERTO"];
-const palavrasMedias=["SIM","OLÁ","QUEM ESTÁ AÍ","VEJO VOCÊ","SINAL FORTE","RESPONDA","AGORA","AQUI"];
-const palavrasAgudas=["LUZ","SIM","CUIDADO","ENERGIA ALTA","PRESENÇA","ABERTO","LIVRE","ATENÇÃO"];
+let moldesPalavras=JSON.parse(localStorage.getItem('phantasm_moldes')||'null')||[
+  {palavra:"AQUI",emoji:"👻",curva:[0.75,0.65,0.40,0.25,0.85,0.95]},
+  {palavra:"SIM",emoji:"🟢",curva:[0.90,0.85,0.88,0.92,0.80,0.75]},
+  {palavra:"NÃO",emoji:"🛑",curva:[0.45,0.65,0.55,0.35,0.25,0.20]},
+  {palavra:"LUZ",emoji:"✨",curva:[0.50,0.30,0.22,0.25,0.85,0.95]},
+  {palavra:"OLHA",emoji:"👁️",curva:[0.40,0.45,0.55,0.70,0.75,0.68]},
+  {palavra:"SAI",emoji:"😠",curva:[0.95,0.85,0.72,0.78,0.88,0.92]}
+];
+fpsCounter.textContent=`MOLDES: ${moldesPalavras.length}`;
 
 sensSlider.addEventListener('input',(e)=>{minConfidence=e.target.value/100;sensVal.textContent=e.target.value+'%';});
 
+trainBtn.addEventListener('click',()=>{
+if(gravandoMolde)return;
+const nome=prompt("Digite a palavra ou interjeição para treinar (ex: PERTO, [BATIDA], [MIADO]):");
+if(!nome||nome.trim()==="")return;
+palavraTreino=nome.trim().toUpperCase();
+curvaAtual=[];
+gravandoMolde=true;
+trainBtn.classList.add('recording');
+trainBtn.textContent=`GRAVANDO "${palavraTreino}"...`;
+evpTranscript.textContent=`Emita o som de "${palavraTreino}" agora...`;
+
+setTimeout(()=>{
+gravandoMolde=false;
+trainBtn.classList.remove('recording');
+trainBtn.textContent="+ Treinar Som/Palavra";
+if(curvaAtual.length>=3){
+const moldeNorm=normalizarCurva(curvaAtual,6);
+moldesPalavras=moldesPalavras.filter(m=>m.palavra!==palavraTreino);
+moldesPalavras.push({palavra:palavraTreino,emoji:"🎙️",curva:moldeNorm});
+localStorage.setItem('phantasm_moldes',JSON.stringify(moldesPalavras));
+fpsCounter.textContent=`MOLDES: ${moldesPalavras.length}`;
+evpTranscript.textContent=`Molde "${palavraTreino}" salvo com sucesso!`;
+}else{
+evpTranscript.textContent="Som muito curto. Tente novamente.";
+}
+curvaAtual=[];
+},2200);
+});
+
 startBtn.addEventListener('click',async()=>{
-startBtn.disabled=true;statusText.textContent="ATIVANDO MICROFONE...";
+startBtn.disabled=true;statusText.textContent="ATIVANDO ANALISADOR...";
 try{
-// 1. Destrava o AudioContext imediatamente no toque do usuário
 const aCtx=new(window.AudioContext||window.webkitAudioContext)();
 await aCtx.resume();
+const audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+iniciarAnalisadorCompleto(aCtx,audioStream);
 
-// 2. Pede o áudio primeiro separadamente (evita bloqueio no Android)
-const audioStream=await navigator.mediaDevices.getUserMedia({audio:true});
-iniciarMotorAudio(aCtx,audioStream);
-fpsCounter.textContent="MIC: ON";
-
-// 3. Pede a câmera e carrega a IA visual
 statusText.textContent="CARREGANDO CÂMERA E IA...";
 const videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
 video.srcObject=videoStream;
@@ -91,106 +128,60 @@ await new Promise((r)=>video.onloadedmetadata=r);
 overlay.width=video.videoWidth;overlay.height=video.videoHeight;
 
 model=await cocoSsd.load({base:'lite_mobilenet_v2'});
-isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO EVP";startBtn.style.display='none';
-evpTranscript.textContent="Escutando ambiente (faça um som para testar)...";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO AMBIENTE";
+startBtn.style.display='none';trainBtn.style.display='block';
+evpTranscript.textContent="Detectando interjeições e ondas vocais...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
 
-function luz(tipo){
-lightYes.classList.remove('yes-on');lightNo.classList.remove('no-on');
-if(tipo==='yes')lightYes.classList.add('yes-on');if(tipo==='no')lightNo.classList.add('no-on');
-setTimeout(()=>{lightYes.classList.remove('yes-on');lightNo.classList.remove('no-on');},1800);
+function normalizarCurva(arr,tamanho){
+const res=[];
+for(let i=0;i<tamanho;i++){
+const idx=Math.floor((i/tamanho)*arr.length);
+res.push(arr[idx]);
+}
+return res;
 }
 
-function decodificarOnda(pico,tom){
+function compararComMoldes(curvaCaptada){
+const alvo=normalizarCurva(curvaCaptada,6);
+let melhorMolde=null,menorDistancia=999;
+for(const m of moldesPalavras){
+let dist=0;
+for(let i=0;i<6;i++)dist+=Math.abs(alvo[i]-m.curva[i]);
+if(dist<menorDistancia){menorDistancia=dist;melhorMolde=m;}
+}
+const afinidade=Math.max(0,Math.min(99,Math.round((1-(menorDistancia/3.5))*100)));
+return{molde:melhorMolde,afinidade};
+}
+
+// Classifica interjeições físicas pelo ritmo, duração e textura da onda
+function detectarInterjeicao(duracaoMs,curvaFreq,energias){
+const mediaFreq=curvaFreq.reduce((a,b)=>a+b,0)/curvaFreq.length;
+const maxPico=Math.max(...energias);
+const mediaEnergia=energias.reduce((a,b)=>a+b,0)/energias.length;
+
+// Conta quantas oscilações (pulsos) ocorreram dentro do mesmo som
+let pulsos=0;
+for(let i=1;i<energias.length-1;i++){
+if(energias[i]>energias[i-1]+3&&energias[i]>energias[i+1]+3)pulsos++;
+}
+
+// 1. Estalo seco (muito curto e intenso)
+if(duracaoMs<180&&maxPico>18)return{texto:"[ ESTALO ]",emoji:"💥"};
+
+// 2. Chovendo / Chiado contínuo (longo e estável cobrindo o espectro)
+if(duracaoMs>1600&&pulsos<=2)return{texto:"[ CHOVENDO / CHIADO ]",emoji:"🌧️"};
+
+// 3. Sussurro (energia baixa/suave mas com frequência aguda de sopro)
+if(maxPico<=12&&mediaFreq>0.52&&duracaoMs>=250)return{texto:"[ SUSSURRO ]",emoji:"🤫"};
+
+// 4. Risada (múltiplos pulsos rápidos vocais em sequência)
+if(pulsos>=3&&mediaFreq>0.38&&duracaoMs>=450)return{texto:"[ RISADA ]",emoji:"😂"};
+
+// 5. Passos ou Correndo (batidas graves repetidas em sequência)
+if(mediaFreq<=0.38&&maxPico>12){
 const agora=Date.now();
-if(agora-lastWordTime<1400)return;
-lastWordTime=agora;
-let palavra="",emoji="👻";
-if(tom>65){
-palavra=palavrasAgudas[Math.floor((pico*7)%palavrasAgudas.length)];
-emoji=pico>40?"😨":"⚡";
-luz('yes');
-}else if(tom<35){
-palavra=palavrasGraves[Math.floor((pico*13)%palavrasGraves.length)];
-emoji=pico>40?"😠":"🌑";
-luz('no');
-}else{
-palavra=palavrasMedias[Math.floor((pico*11)%palavrasMedias.length)];
-emoji="👁️";
-if(Math.round(pico)%2===0)luz('yes');
-}
-emojiDisplay.textContent=emoji;
-evpTranscript.textContent=`"${palavra}" [Sinal: ${Math.round(pico)}dB]`;
-}
-
-function iniciarMotorAudio(aCtx,stream){
-const src=aCtx.createMediaStreamSource(stream);
-const an=aCtx.createAnalyser();
-an.fftSize=256;
-src.connect(an);
-
-const bLen=an.frequencyBinCount;
-const freqArr=new Uint8Array(bLen);
-const waveArr=new Uint8Array(an.fftSize);
-specCanvas.width=specCanvas.clientWidth||300;
-specCanvas.height=specCanvas.clientHeight||50;
-
-function loopAudio(){
-requestAnimationFrame(loopAudio);
-an.getByteFrequencyData(freqArr);
-an.getByteTimeDomainData(waveArr);
-
-// Calcula a amplitude física real da onda (sensível até a sussurros)
-let somaDesvio=0,maxFreqIndex=0,maxFreqVal=0;
-for(let i=0;i<waveArr.length;i++){
-const desvio=Math.abs(waveArr[i]-128);
-if(desvio>somaDesvio)somaDesvio=desvio;
-}
-for(let i=0;i<bLen;i++){
-if(freqArr[i]>maxFreqVal){maxFreqVal=freqArr[i];maxFreqIndex=i;}
-}
-
-// Desenha a onda e o espectro em tempo real
-const w=specCanvas.width,h=specCanvas.height;
-specCtx.drawImage(specCanvas,-2,0);
-specCtx.fillStyle='#020406';
-specCtx.fillRect(w-2,0,2,h);
-
-const alturaBarra=Math.min(h,(somaDesvio/60)*h);
-const corHue=Math.max(0,180-(somaDesvio*3));
-specCtx.fillStyle=`hsl(${corHue},100%,55%)`;
-specCtx.fillRect(w-2,h-alturaBarra,2,alturaBarra);
-
-// Dispara resposta EVP com qualquer ruído acima do silêncio (desvio > 4)
-if(somaDesvio>4){
-audioPeakActive=true;
-lastAudioPeakTime=Date.now();
-const tomPercent=(maxFreqIndex/bLen)*100;
-decodificarOnda(somaDesvio*2,tomPercent);
-}else if(Date.now()-lastAudioPeakTime>1000){
-audioPeakActive=false;
-}
-}
-loopAudio();
-}
-
-async function detectFrame(){
-if(!isRunning)return;
-const preds=await model.detect(video,5,minConfidence);
-ctx.clearRect(0,0,overlay.width,overlay.height);
-let found=false;
-preds.forEach(p=>{
-if(p.class==='person'){
-found=true;const[x,y,w,h]=p.bbox,sc=Math.round(p.score*100),c=audioPeakActive?'#ff0055':'#00ffcc';
-ctx.strokeStyle=c;ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);
-ctx.fillStyle=c;ctx.font='bold 14px monospace';ctx.fillText(`SILHUETA [${sc}%]`,x,y>20?y-6:y+16);
-}
-});
-if(found&&audioPeakActive){syncAlert.style.display='block';emojiDisplay.textContent='⚡';}else syncAlert.style.display='none';
-requestAnimationFrame(detectFrame);
-}
-</script>
-</body>
-</html>
+historicoBatidas.push(agora);
+historicoBatidas=historicoBatidas.filter(t=>agora-t<2500);
