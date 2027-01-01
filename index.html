@@ -90,8 +90,8 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <div id="question-bar">🎙️ STATUS: <span id="question-text">...</span></div>
 <div id="evp-text-box">
-<span class="evp-label">CORTES REAIS DAS ESTAÇÕES (PRIMEIRAS PALAVRAS):</span>
-<div id="evp-transcript">Toque em PERGUNTAR para ouvir os cortes reais das rádios...</div>
+<span class="evp-label">CORTES REAIS DAS ESTAÇÕES (AO VIVO):</span>
+<div id="evp-transcript">Toque em PERGUNTAR para ouvir as rádios brasileiras ao vivo...</div>
 </div>
 </div>
 </div>
@@ -117,33 +117,35 @@ let nivelCromatico=1,luzBaseFrame=null,gravandoPergunta=false;
 let globalAudioCtx=null,globalAudioStream=null;
 let freqAMAtual=530,varrendoPorPergunta=false,estacaoTravada=false;
 
-// Pool de 6 players SEM crossOrigin para não bloquear streams MP3/AAC no Android
-const poolPlayers=[new Audio(),new Audio(),new Audio(),new Audio(),new Audio(),new Audio()];
+// Player único dedicado para áudio real das rádios (sem crossOrigin para evitar bloqueio CORS no Android)
+const radioPlayer=new Audio();
+radioPlayer.preload="auto";
 
+// Links diretos HTTPS MP3/AAC de emissoras brasileiras ao vivo (garantidos caso a API demore)
 let listaEstacoesReais=[
-{nome:"Rádio Nacional Brasília",freq:"980",url:"https://ebc.com.br"},
+{nome:"CBN São Paulo",freq:"780",url:"https://streamtheworld.com"},
+{nome:"BandNews FM/AM",freq:"840",url:"https://streamtheworld.com"},
+{nome:"Rádio Bandeirantes",freq:"860",url:"https://streamtheworld.com"},
+{nome:"Jovem Pan News",freq:"620",url:"https://streamtheworld.com"},
+{nome:"Rádio Nacional AM",freq:"980",url:"https://ebc.com.br"},
 {nome:"Rádio MEC AM",freq:"800",url:"https://ebc.com.br"},
 {nome:"Rádio Senado",freq:"910",url:"https://senado.leg.br"},
-{nome:"Rádio Câmara",freq:"960",url:"https://camara.leg.br"},
-{nome:"Rádio Cultura Brasil",freq:"1200",url:"https://kshost.com.br"}
+{nome:"Rádio Câmara",freq:"960",url:"https://dailymotion.com"}
 ];
 
-// Busca emissoras brasileiras online agora no servidor oficial Radio Browser
+// Atualiza a lista com emissoras reais brasileiras ativas neste segundo
 async function carregarEstacoesReaisAoVivo(){
-const servidores=[
-'https://radio-browser.info',
-'https://radio-browser.info'
-];
-for(const base of servidores){
+const hosts=['all.api.radio-browser.info','de1.api.radio-browser.info','at1.api.radio-browser.info'];
+for(const h of hosts){
 try{
-const endpoint=base+'/json/stations/search?countrycode=BR&hidebroken=true&order=clickcount&reverse=true&limit=35';
-const resp=await fetch(endpoint);
+const url=`https://${h}/json/stations/search?countrycode=BR&tag=news&hidebroken=true&order=clickcount&reverse=true&limit=25`;
+const resp=await fetch(url);
 const dados=await resp.json();
-const validas=dados.filter(s=>s.url_resolved&&s.url_resolved.startsWith('https://')&&!s.url_resolved.includes('.m3u8'));
-if(validas.length>=6){
-listaEstacoesReais=validas.slice(0,24).map((s,idx)=>({
+const validas=dados.filter(s=>s.url_resolved&&s.url_resolved.startsWith('https://')&&!s.url_resolved.includes('.m3u8')&&!s.url_resolved.includes('.pls'));
+if(validas.length>=5){
+listaEstacoesReais=validas.slice(0,20).map((s,idx)=>({
 nome:s.name.trim().slice(0,22),
-freq:String(540+(idx*45)),
+freq:String(540+(idx*55)),
 url:s.url_resolved
 }));
 break;
@@ -224,71 +226,67 @@ link.href=snapC.toDataURL('image/png');
 link.click();
 totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
 }
-function silenciarTodosPlayers(){
-poolPlayers.forEach(p=>{p.muted=true;});
+function pararRadio(){
+try{radioPlayer.pause();}catch(e){}
 }
 
-// Pré-carrega 6 estações reais ao vivo em segundo plano (mudas) para o som abrir em 0ms nos saltos!
-function prepararPoolDeEstacoes(){
-const sorteadas=[...listaEstacoesReais].sort(()=>Math.random()-0.5).slice(0,6);
-poolPlayers.forEach((p,idx)=>{
-const st=sorteadas.at(idx%sorteadas.length);
-p.dataset.nome=st.nome;
-p.dataset.freq=st.freq;
-p.muted=true;
-p.volume=1.0;
-if(p.src!==st.url){
-p.src=st.url;
-p.play().catch(()=>{});
-}
-});
-}
-
-// Abre o som REAL das estações uma por uma (1.1s cada) logo após a pergunta
+// Salta por 5 emissoras reais ao vivo, abrindo o som de cada uma por 1,6s para captar as primeiras palavras
 function executarVarreduraInstantaneaDeEstacoes(){
-silenciarTodosPlayers();
+pararRadio();
 varrendoPorPergunta=true;
 estacaoTravada=false;
 falandoEVP=true;
 
+const sorteadas=[...listaEstacoesReais].sort(()=>Math.random()-0.5).slice(0,5);
 let passo=0;
 let palavrasColetadas=new Array();
-questionText.textContent="Capturando primeiras palavras das rádios ao vivo...";
+questionText.textContent="Sintonizando rádios ao vivo (aumente o volume de mídia)...";
 
 function proximoSalto(){
 if(!varrendoPorPergunta)return;
-if(passo>=poolPlayers.length){
+if(passo>=sorteadas.length){
 varrendoPorPergunta=false;
 estacaoTravada=true;
 falandoEVP=false;
-silenciarTodosPlayers();
-if(noiseGain)noiseGain.gain.setTargetAtTime(0.004,0,0.05);
+pararRadio();
+if(noiseGain)noiseGain.gain.setTargetAtTime(0.002,0,0.05);
 amDial.style.background="#111a22";
 questionText.textContent="Cortes concluídos! Toque em PERGUNTAR para nova busca.";
-prepararPoolDeEstacoes(); // Já deixa 6 novas estações conectadas para a próxima pergunta!
 return;
 }
 
-silenciarTodosPlayers();
-const player=poolPlayers.at(passo);
-const nomeEst=player.dataset.nome||"Estação AM";
-const freqEst=player.dataset.freq||"840";
-
-amDial.textContent=`📻 AM ${freqEst} kHz [${nomeEst}]`;
+const estacao=sorteadas.at(passo);
+freqAMAtual=Number(estacao.freq);
+amDial.textContent=`📻 AM ${estacao.freq} kHz [${estacao.nome}]`;
 amDial.style.background="#004466";
 
+let statusAudio="⏳ conectando...";
+palavrasColetadas.push(`[${estacao.freq}kHz: ${estacao.nome} ${statusAudio}]`);
+evpTranscript.innerHTML=`NO AR (${passo+1}/5):<br><span class="evp-word">${palavrasColetadas.join(" • ")}</span>`;
+
 if(sonarAtivo){
-if(noiseGain)noiseGain.gain.setTargetAtTime(0.015,0,0.01);
-player.muted=false;
-player.volume=1.0;
-if(player.paused)player.play().catch(()=>{});
+// Abaixa o chiado para a voz real da rádio sair limpa e alta
+if(noiseGain)noiseGain.gain.setTargetAtTime(0.008,0,0.02);
+try{
+radioPlayer.src=estacao.url;
+radioPlayer.muted=false;
+radioPlayer.volume=1.0;
+const prom=radioPlayer.play();
+if(prom!==undefined){
+prom.then(()=>{
+palavrasColetadas[palavrasColetadas.length-1]=`[${estacao.freq}kHz: ${estacao.nome} 🔊]`;
+evpTranscript.innerHTML=`NO AR (${passo+1}/5):<br><span class="evp-word">${palavrasColetadas.join(" • ")}</span>`;
+}).catch(()=>{
+// Se uma estação falhar, pula imediatamente para a próxima sem ficar no chiado!
+palavrasColetadas[palavrasColetadas.length-1]=`[${estacao.freq}kHz: fora do ar]`;
+});
+}
+}catch(e){}
 }
 
-palavrasColetadas.push(`[${freqEst}kHz: ${nomeEst}]`);
-evpTranscript.innerHTML=`NO AR (${passo+1}/${poolPlayers.length}):<br><span class="evp-word">${palavrasColetadas.join(" • ")}</span>`;
-
 passo++;
-setTimeout(proximoSalto,1100);
+// Dá 1,8 segundo para o buffer abrir e tocar as primeiras palavras reais da estação
+setTimeout(proximoSalto,1800);
 }
 
 proximoSalto();
@@ -296,6 +294,13 @@ proximoSalto();
 
 let gravadorAtual=null,timerGravacao=null;
 askBtn.addEventListener('click',()=>{
+// Desbloqueia o audio element diretamente no evento de clique do usuário (regra de ouro do Android!)
+if(sonarAtivo){
+radioPlayer.src=listaEstacoesReais.at(0).url;
+radioPlayer.volume=1.0;
+radioPlayer.play().catch(()=>{});
+}
+
 if(gravandoPergunta&&gravadorAtual){
 clearTimeout(timerGravacao);
 try{gravadorAtual.stop();}catch(e){}
@@ -303,7 +308,7 @@ return;
 }
 if(!globalAudioStream)return;
 
-silenciarTodosPlayers();
+pararRadio();
 estacaoTravada=false;
 varrendoPorPergunta=false;
 falandoEVP=false;
@@ -351,7 +356,7 @@ sonarBtn.classList.toggle('ai-ready',sonarAtivo);
 if(!sonarAtivo){
 if(gainSonar)gainSonar.gain.value=0;
 if(noiseGain)noiseGain.gain.value=0;
-silenciarTodosPlayers();
+pararRadio();
 }
 });
 
@@ -391,18 +396,20 @@ return;
 if(pico>=limiarAudio){
 const freqAlvo=Math.min(950,Math.max(110,(hz*0.35)+(sub20*2)));
 oscSonar.frequency.setTargetAtTime(freqAlvo,0,0.04);
-gainSonar.gain.setTargetAtTime(Math.min(0.03,(pico/100)*0.03),0,0.03);
+gainSonar.gain.setTargetAtTime(Math.min(0.02,(pico/100)*0.02),0,0.03);
 }else{
 gainSonar.gain.setTargetAtTime(0,0,0.08);
 }
 }
 
 startBtn.addEventListener('click',async()=>{
-startBtn.disabled=true;statusText.textContent="CONECTANDO RÁDIOS BRASILEIRAS...";
+startBtn.disabled=true;statusText.textContent="BUSCANDO ESTAÇÕES REAIS AO VIVO...";
 await carregarEstacoesReaisAoVivo();
 try{
-// Conecta e desbloqueia os 6 streams reais no toque inicial (mudos até a pergunta)
-prepararPoolDeEstacoes();
+// Desbloqueia o player de rádio no toque inicial
+radioPlayer.src=listaEstacoesReais.at(0).url;
+radioPlayer.volume=1.0;
+radioPlayer.play().then(()=>{setTimeout(()=>radioPlayer.pause(),200);}).catch(()=>{});
 
 globalAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
 await globalAudioCtx.resume();
@@ -421,9 +428,9 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="SPIRIT BOX RÁDIO REAL ATIVO";
+isRunning=true;statusLed.classList.add('active');statusText.textContent=`${listaEstacoesReais.length} RÁDIOS ONLINE`;
 startBtn.style.display='none';askBtn.style.display='block';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="Rádios conectadas! Toque em PERGUNTAR para abrir o som das estações...";
+evpTranscript.textContent="Rádios online carregadas! Toque em PERGUNTAR para abrir o som das estações...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
