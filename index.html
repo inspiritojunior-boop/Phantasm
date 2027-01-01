@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Esboço & Pose</title>
+<title>Phantasm EVP - Fusão Espectral</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -25,91 +25,60 @@ canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index
 .badges{display:flex;gap:6px;font-size:10px;align-items:center}
 .badge{padding:3px 6px;border-radius:3px;background:#111a22;border:1px solid #00ffcc44;color:#00ffcc}
 #emoji-display{font-size:26px;line-height:1}
-#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:46px;font-size:14px;color:#fff}
+#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:48px;font-size:13px;color:#fff}
 .evp-label{font-size:10px;color:#00ffccaa;display:block;margin-bottom:2px}
 #bottom-panel{background:#0a1118;border-top:1px solid #00ffcc44;padding:8px 10px;z-index:4}
 canvas#spectrogram{width:100%;height:50px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:8px}
 .controls{display:flex;flex-direction:column;gap:6px}
 .slider-row{display:flex;justify-content:space-between;align-items:center;font-size:11px}
 input[type="range"]{width:50%;accent-color:#00ffcc}
-.btn-row{display:flex;gap:6px}
-button{flex:1;background:#00ffcc;color:#05080a;border:none;padding:10px;font-weight:bold;font-size:12px;border-radius:4px;cursor:pointer;text-transform:uppercase}
-button.train-btn{background:#ffaa00;color:#05080a;display:none}
-button.train-btn.recording{background:#ff0055;color:#fff}
+button{width:100%;background:#00ffcc;color:#05080a;border:none;padding:10px;font-weight:bold;font-size:12px;border-radius:4px;cursor:pointer;text-transform:uppercase}
 button:disabled{background:#334444;color:#889999}
 </style>
 </head>
 <body>
 <header>
 <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO INÍCIO</span></div>
-<div id="fps-counter">ESBOÇO + POSE</div>
+<div id="fps-counter">FUSÃO ESPECTRAL</div>
 </header>
 <div id="viewport">
-<div id="sync-alert">⚡ FORMA + EVENTO SINCRONIZADO</div>
+<div id="sync-alert">⚡ FORMA + SOM SINCRONIZADO</div>
 <video id="webcam" autoplay playsinline muted></video>
 <canvas id="overlay"></canvas>
 <div id="evp-hud">
 <div class="evp-top-row">
-<div class="badges"><span class="badge" id="event-type">EVENTO: SILÊNCIO</span><span class="badge" id="match-pct">AFINIDADE: 0%</span></div>
+<div class="badges"><span class="badge" id="event-type">ESPECTRO: SILÊNCIO</span><span class="badge" id="fusion-hz">FUSÃO: 0Hz</span></div>
 <div id="emoji-display">📡</div>
 </div>
-<div id="evp-text-box"><span class="evp-label">LEITURA AMBIENTAL & EVP:</span><span id="evp-transcript">Aguardando ativação...</span></div>
+<div id="evp-text-box"><span class="evp-label">LEITURA AMBIENTAL & VOZ EM TEMPO REAL:</span><span id="evp-transcript">Aguardando ativação...</span></div>
 </div>
 </div>
 <div id="bottom-panel">
 <canvas id="spectrogram"></canvas>
 <div class="controls">
 <div class="slider-row"><label for="sensitivity">Sensibilidade Silhueta: <span id="sens-val">20%</span></label><input type="range" id="sensitivity" min="5" max="60" value="20"></div>
-<div class="btn-row"><button id="start-btn">Iniciar Scanner</button><button id="train-btn" class="train-btn">+ Treinar</button></div>
+<button id="start-btn">Iniciar Scanner Híbrido</button>
 </div>
 </div>
 <script>
-const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),trainBtn=document.getElementById('train-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),eventType=document.getElementById('event-type'),matchPct=document.getElementById('match-pct'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
+const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),eventType=document.getElementById('event-type'),fusionHz=document.getElementById('fusion-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
-let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,gravandoMolde=false,palavraTreino="",curvaAtual=new Array(),picosEnergia=new Array(),inicioOnda=0,ultimoMatchTime=0,historicoBatidas=new Array();
+let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0;
 
-const alvosPareidolia={person:'HUMANO',dog:'CÃO',cat:'GATO',bird:'PÁSSARO',horse:'CAVALO',bear:'ANIMAL'};
+const animaisLista=['dog','cat','bird','horse','sheep','cow','elephant','bear','zebra','giraffe'];
 const ligacoesEsqueleto=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16],[0,5],[0,6]];
-
-let moldesPalavras=JSON.parse(localStorage.getItem('phantasm_moldes')||'null')||[
-{palavra:"AQUI",emoji:"👻",curva:[0.75,0.65,0.40,0.25,0.85,0.95]},
-{palavra:"SIM",emoji:"🟢",curva:[0.90,0.85,0.88,0.92,0.80,0.75]},
-{palavra:"NÃO",emoji:"🛑",curva:[0.45,0.65,0.55,0.35,0.25,0.20]},
-{palavra:"LUZ",emoji:"✨",curva:[0.50,0.30,0.22,0.25,0.85,0.95]},
-{palavra:"OLHA",emoji:"👁️",curva:[0.40,0.45,0.55,0.70,0.75,0.68]},
-{palavra:"SAI",emoji:"😠",curva:[0.95,0.85,0.72,0.78,0.88,0.92]}
-];
 
 sensSlider.addEventListener('input',(e)=>{minConfidence=e.target.value/100;sensVal.textContent=e.target.value+'%';});
 
-trainBtn.addEventListener('click',()=>{
-if(gravandoMolde)return;
-const nome=prompt("Palavra ou interjeição para treinar:");
-if(!nome||nome.trim()==="")return;
-palavraTreino=nome.trim().toUpperCase();
-curvaAtual=new Array();gravandoMolde=true;trainBtn.classList.add('recording');
-trainBtn.textContent=`GRAVANDO "${palavraTreino}"...`;
-evpTranscript.textContent=`Emita o som de "${palavraTreino}" agora...`;
-setTimeout(()=>{
-gravandoMolde=false;trainBtn.classList.remove('recording');trainBtn.textContent="+ Treinar";
-if(curvaAtual.length>=3){
-const moldeNorm=normalizarCurva(curvaAtual,6);
-moldesPalavras=moldesPalavras.filter(m=>m.palavra!==palavraTreino);
-moldesPalavras.push({palavra:palavraTreino,emoji:"🎙️",curva:moldeNorm});
-localStorage.setItem('phantasm_moldes',JSON.stringify(moldesPalavras));
-evpTranscript.textContent=`Molde "${palavraTreino}" salvo!`;
-}else{evpTranscript.textContent="Som muito curto.";}
-curvaAtual=new Array();
-},2200);
-});
-
 startBtn.addEventListener('click',async()=>{
-startBtn.disabled=true;statusText.textContent="ATIVANDO ÁUDIO...";
+startBtn.disabled=true;statusText.textContent="ATIVANDO FUSÃO DE ÁUDIO...";
 try{
 const aCtx=new(window.AudioContext||window.webkitAudioContext)();
 await aCtx.resume();
 const audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-iniciarAnalisadorCompleto(aCtx,audioStream);
+iniciarFusaoEspectral(aCtx,audioStream);
+iniciarVozLivre();
+
 statusText.textContent="CARREGANDO IA & ESBOÇO...";
 const videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
 video.srcObject=videoStream;
@@ -119,31 +88,145 @@ procCanvas.width=video.videoWidth;procCanvas.height=video.videoHeight;
 await tf.setBackend('webgl');
 await tf.ready();
 model=await cocoSsd.load({base:'lite_mobilenet_v2'});
-
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="ESBOÇO ATIVO";
-startBtn.style.display='none';trainBtn.style.display='block';
-evpTranscript.textContent="Escaneando formas humanas, animais e sons...";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO AMBIENTE";
+startBtn.style.display='none';
+evpTranscript.textContent="Analisando espectro e voz em tempo real...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
+
+function iniciarVozLivre(){
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR)return;
+const rec=new SR();
+rec.lang='pt-BR';rec.continuous=true;rec.interimResults=true;
+rec.onresult=(e)=>{
+let t='';
+for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;
+if(t.trim()!==''){
+vozLivreAtiva=t.trim();
+tempoUltimaVoz=Date.now();
+}
+};
+rec.onend=()=>{if(isRunning)try{rec.start();}catch(e){}};
+try{rec.start();}catch(e){}
+}
+
+function classificarSomAmbiental(duracaoMs,subEn,audEn,energias){
+const maxPico=Math.max(...energias);
+const mediaFreq=curvaFreq.reduce((a,b)=>a+b,0)/curvaFreq.length;
+let pulsos=0,variacaoTom=0;
+for(let i=1;i<energias.length-1;i++){
+if(energias[i]>energias[i-1]+3&&energias[i]>energias[i+1]+3)pulsos++;
+variacaoTom+=Math.abs(curvaFreq[i]-curvaFreq[i-1]);
+}
+
+// 1. Picos secos e abruptos
+if(duracaoMs<180&&maxPico>22)return{tag:"[ ESTALO ]",emoji:"💥"};
+if(duracaoMs<260&&maxPico>16)return{tag:"[ BARULHOS ]",emoji:"🔊"};
+
+// 2. Sons externos graves / motores / trovão
+if(subEn>audEn*1.4&&duracaoMs>1200&&maxPico>20)return{tag:"[ TROVÃO ]",emoji:"⛈️"};
+if(subEn>audEn*1.2&&duracaoMs>900&&pulsos>=2)return{tag:"[ CARRO / MOTO ]",emoji:"🚗"};
+
+// 3. Som intermitente agudo
+if(mediaFreq>0.55&&pulsos>=3&&duracaoMs>800)return{tag:"[ SIRENE ]",emoji:"🚨"};
+
+// 4. Sussurro e Chiado
+if(maxPico<=11&&mediaFreq>0.50&&duracaoMs>=250)return{tag:"[ SUSSURRO ]",emoji:"🤫"};
+if(duracaoMs>1500&&pulsos<=1&&mediaFreq>0.45)return{tag:"[ CHIADO ]",emoji:"📻"};
+
+// 5. Som prolongado e entoado (Canto)
+if(duracaoMs>1100&&variacaoTom<1.5&&audEn>subEn){
+const frase=vozLivreAtiva?` "${vozLivreAtiva}"`:"";
+return{tag:`[ CANTO... ]${frase}`,emoji:"🎶"};
+}
+
+// 6. Entrando na faixa humana (palavras ou frases reais detectadas)
+if(vozLivreAtiva&&(Date.now()-tempoUltimaVoz<2000)){
+return{tag:`"${vozLivreAtiva}"`,emoji:"🗣️"};
+}
+
+return null;
+}
+
+function iniciarFusaoEspectral(aCtx,stream){
+const src=aCtx.createMediaStreamSource(stream);
+const an=aCtx.createAnalyser();
+an.fftSize=1024;src.connect(an);
+const bLen=an.frequencyBinCount,freqArr=new Uint8Array(bLen),waveArr=new Uint8Array(an.fftSize);
+specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||50;
+
+function loopAudio(){
+requestAnimationFrame(loopAudio);
+an.getByteFrequencyData(freqArr);an.getByteTimeDomainData(waveArr);
+let pico=0;
+for(let i=0;i<waveArr.length;i++){const amp=Math.abs(waveArr[i]-128);if(amp>pico)pico=amp;}
+
+// Separa faixa subgrave (<60Hz) e faixa audível vocal (300-3400Hz) e funde
+let sub=0,aud=0,agudo=0;
+for(let i=1;i<=3;i++)sub+=freqArr[i];
+for(let i=7;i<=80;i++)aud+=freqArr[i];
+for(let i=81;i<220;i++)agudo+=freqArr[i];
+sub=sub/3;aud=aud/74;agudo=agudo/139;
+
+const freqFundida=Math.round((sub*0.4+aud*0.6)*18);
+fusionHz.textContent=`FUSÃO: ${freqFundida}Hz`;
+const formatoInst=(aud+agudo)/(sub+aud+agudo+1);
+
+const w=specCanvas.width,h=specCanvas.height;
+specCtx.drawImage(specCanvas,-2,0);
+specCtx.fillStyle='#020406';specCtx.fillRect(w-2,0,2,h);
+const yOnda=h/2+((waveArr.at(0)-128)/128)*(h/2);
+specCtx.fillStyle=sub>aud?'#aa00ff':(pico>10?'#00ffcc':'#336688');
+specCtx.fillRect(w-2,Math.min(h-2,Math.max(0,yOnda)),2,3);
+
+const agora=Date.now();
+if(pico>4){
+if(curvaFreq.length===0)inicioOnda=agora;
+audioPeakActive=true;lastAudioPeakTime=agora;
+curvaFreq.push(formatoInst);picosEnergia.push(pico);
+if(vozLivreAtiva&&(agora-tempoUltimaVoz<1500)){
+eventType.textContent="FAIXA: VOZ HUMANA";
+emojiDisplay.textContent="🗣️";
+evpTranscript.textContent=`"${vozLivreAtiva}"`;
+}
+}else{
+if(curvaFreq.length>=2&&(agora-ultimoEventoTime>650)){
+const duracao=agora-inicioOnda;
+const res=classificarSomAmbiental(duracao,sub,aud,picosEnergia);
+if(res){
+ultimoEventoTime=agora;
+eventType.textContent=res.tag.startsWith('"')?"FAIXA: VOZ HUMANA":"EVENTO: AMBIENTE";
+emojiDisplay.textContent=res.emoji;
+evpTranscript.textContent=res.tag;
+}
+curvaFreq=new Array();picosEnergia=new Array();
+}else if(curvaFreq.length>0&&agora-lastAudioPeakTime>300){
+curvaFreq=new Array();picosEnergia=new Array();
+}
+if(agora-lastAudioPeakTime>900)audioPeakActive=false;
+}
+}
+loopAudio();
+}
+
 function desenharEsbocoContorno(bx,by,bw,bh,cor){
 const x0=Math.max(0,Math.floor(bx)),y0=Math.max(0,Math.floor(by));
 const w=Math.min(procCanvas.width-x0,Math.floor(bw)),h=Math.min(procCanvas.height-y0,Math.floor(bh));
 if(w<10||h<10)return;
 const img=procCtx.getImageData(x0,y0,w,h).data;
 ctx.fillStyle=cor;
-const passo=3;
-for(let y=1;y<h-1;y+=passo){
-for(let x=1;x<w-1;x+=passo){
+for(let y=1;y<h-1;y+=3){
+for(let x=1;x<w-1;x+=3){
 const idx=(y*w+x)*4;
 const lum=(img[idx]+img[idx+1]+img[idx+2])/3;
 const lumDir=(img[idx+4]+img[idx+5]+img[idx+6])/3;
 const lumBaixo=(img[((y+1)*w+x)*4]+img[((y+1)*w+x)*4+1]+img[((y+1)*w+x)*4+2])/3;
-const borda=Math.abs(lum-lumDir)+Math.abs(lum-lumBaixo);
-if(borda>38)ctx.fillRect(x0+x,y0+y,2,2);
+if(Math.abs(lum-lumDir)+Math.abs(lum-lumBaixo)>38)ctx.fillRect(x0+x,y0+y,2,2);
 }
 }
 }
@@ -164,98 +247,6 @@ if(kp.score>0.12){ctx.beginPath();ctx.arc(kp.x,kp.y,3.5,0,Math.PI*2);ctx.fill();
 }
 }
 
-function normalizarCurva(arr,tam){
-const res=new Array();
-for(let i=0;i<tam;i++)res.push(arr[Math.floor((i/tam)*arr.length)]);
-return res;
-}
-
-function compararComMoldes(curvaCaptada){
-const alvo=normalizarCurva(curvaCaptada,6);
-let melhor=null,menorDist=999;
-for(const m of moldesPalavras){
-let dist=0;
-for(let i=0;i<6;i++)dist+=Math.abs(alvo[i]-m.curva[i]);
-if(dist<menorDist){menorDist=dist;melhor=m;}
-}
-const afinidade=Math.max(0,Math.min(99,Math.round((1-(menorDist/3.5))*100)));
-return{molde:melhor,afinidade};
-}
-
-function detectarInterjeicao(duracaoMs,curvaFreq,energias){
-const mediaFreq=curvaFreq.reduce((a,b)=>a+b,0)/curvaFreq.length;
-const maxPico=Math.max(...energias);
-let pulsos=0;
-for(let i=1;i<energias.length-1;i++){
-if(energias[i]>energias[i-1]+3&&energias[i]>energias[i+1]+3)pulsos++;
-}
-if(duracaoMs<180&&maxPico>18)return{texto:"[ ESTALO ]",emoji:"💥"};
-if(duracaoMs>1600&&pulsos<=2)return{texto:"[ CHOVENDO / CHIADO ]",emoji:"🌧️"};
-if(maxPico<=12&&mediaFreq>0.52&&duracaoMs>=250)return{texto:"[ SUSSURRO ]",emoji:"🤫"};
-if(pulsos>=3&&mediaFreq>0.38&&duracaoMs>=450)return{texto:"[ RISADA ]",emoji:"😂"};
-if(mediaFreq<=0.38&&maxPico>12){
-const agora=Date.now();
-historicoBatidas.push(agora);
-historicoBatidas=historicoBatidas.filter(t=>agora-t<2500);
-if(historicoBatidas.length>=4)return{texto:"[ CORRENDO ]",emoji:"🏃"};
-if(historicoBatidas.length>=2)return{texto:"[ PASSOS ]",emoji:"👣"};
-}
-return null;
-}
-
-function iniciarAnalisadorCompleto(aCtx,stream){
-const src=aCtx.createMediaStreamSource(stream);
-const an=aCtx.createAnalyser();
-an.fftSize=1024;src.connect(an);
-const bLen=an.frequencyBinCount,freqArr=new Uint8Array(bLen),waveArr=new Uint8Array(an.fftSize);
-specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||50;
-
-function loopAudio(){
-requestAnimationFrame(loopAudio);
-an.getByteFrequencyData(freqArr);an.getByteTimeDomainData(waveArr);
-let pico=0;
-for(let i=0;i<waveArr.length;i++){const amp=Math.abs(waveArr[i]-128);if(amp>pico)pico=amp;}
-let grave=0,agudo=0;
-for(let i=2;i<35;i++)grave+=freqArr[i];
-for(let i=35;i<180;i++)agudo+=freqArr[i];
-const formatoInst=agudo/(grave+agudo+1);
-
-const w=specCanvas.width,h=specCanvas.height;
-specCtx.drawImage(specCanvas,-2,0);
-specCtx.fillStyle='#020406';specCtx.fillRect(w-2,0,2,h);
-const yOnda=h/2+((waveArr.at(0)-128)/128)*(h/2);
-specCtx.fillStyle=gravandoMolde?'#ffaa00':(pico>10?'#00ffcc':'#336688');
-specCtx.fillRect(w-2,Math.min(h-2,Math.max(0,yOnda)),2,3);
-
-const agora=Date.now();
-if(pico>4){
-if(curvaAtual.length===0)inicioOnda=agora;
-audioPeakActive=true;lastAudioPeakTime=agora;
-curvaAtual.push(formatoInst);picosEnergia.push(pico);
-}else{
-if(!gravandoMolde&&curvaAtual.length>=2&&(agora-ultimoMatchTime>700)){
-const duracao=agora-inicioOnda;
-const interj=detectarInterjeicao(duracao,curvaAtual,picosEnergia);
-const resMolde=compararComMoldes(curvaAtual);
-matchPct.textContent=`AFINIDADE: ${resMolde.afinidade}%`;
-if(resMolde.afinidade>=62&&resMolde.molde){
-ultimoMatchTime=agora;eventType.textContent="EVENTO: VOZ/MOLDE";
-emojiDisplay.textContent=resMolde.molde.emoji;
-evpTranscript.textContent=`"${resMolde.molde.palavra}" (${resMolde.afinidade}%)`;
-}else if(interj){
-ultimoMatchTime=agora;eventType.textContent="EVENTO: AMBIENTE";
-emojiDisplay.textContent=interj.emoji;evpTranscript.textContent=interj.texto;
-}
-curvaAtual=new Array();picosEnergia=new Array();
-}else if(curvaAtual.length>0&&agora-lastAudioPeakTime>300){
-curvaAtual=new Array();picosEnergia=new Array();
-}
-if(agora-lastAudioPeakTime>900)audioPeakActive=false;
-}
-}
-loopAudio();
-}
-
 async function detectFrame(){
 if(!isRunning)return;
 procCtx.drawImage(video,0,0,procCanvas.width,procCanvas.height);
@@ -264,15 +255,18 @@ ctx.clearRect(0,0,overlay.width,overlay.height);
 let found=false,humanoDetectado=false;
 
 preds.forEach(p=>{
-if(alvosPareidolia[p.class]){
+const isHumano=(p.class==='person');
+const isAnimal=animaisLista.includes(p.class);
+if(isHumano||isAnimal){
 found=true;
-if(p.class==='person')humanoDetectado=true;
+if(isHumano)humanoDetectado=true;
 const[x,y,w,h]=p.bbox,sc=Math.round(p.score*100);
-const cor=audioPeakActive?'#ff0055':(p.class==='person'?'#00ffcc':'#ffaa00');
+const rotulo=isHumano?'HUMANO':'ANIMAL';
+const cor=audioPeakActive?'#ff0055':(isHumano?'#00ffcc':'#ffaa00');
 desenharEsbocoContorno(x,y,w,h,cor);
 ctx.strokeStyle=cor;ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.strokeRect(x,y,w,h);ctx.setLineDash([]);
 ctx.fillStyle=cor;ctx.font='bold 13px monospace';
-ctx.fillText(`${alvosPareidolia[p.class]} [${sc}%]`,x,y>20?y-6:y+16);
+ctx.fillText(`${rotulo} [${sc}%]`,x,y>20?y-6:y+16);
 }
 });
 
