@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Fusão Espectral</title>
+<title>Phantasm EVP - Captura de Evidências</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -19,29 +19,35 @@ header{padding:8px 10px;background:#0a1118;border-bottom:1px solid #00ffcc44;dis
 #viewport{position:relative;flex:1;width:100%;background:#000;display:flex;justify-content:center;align-items:center;overflow:hidden}
 video{position:absolute;width:100%;height:100%;object-fit:cover;filter:contrast(135%) grayscale(60%)}
 canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none}
+#flash-fx{position:absolute;inset:0;background:#fff;opacity:0;z-index:5;pointer-events:none;transition:opacity 0.15s}
 #sync-alert{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(255,0,85,0.85);color:#fff;padding:5px 12px;border-radius:4px;font-weight:bold;font-size:12px;z-index:3;display:none;border:1px solid #fff;white-space:nowrap}
 #evp-hud{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(5,12,18,0.9);border:1px solid #00ffcc55;border-radius:6px;padding:8px;z-index:3;display:flex;flex-direction:column;gap:6px}
 .evp-top-row{display:flex;justify-content:space-between;align-items:center}
 .badges{display:flex;gap:6px;font-size:10px;align-items:center}
 .badge{padding:3px 6px;border-radius:3px;background:#111a22;border:1px solid #00ffcc44;color:#00ffcc}
 #emoji-display{font-size:26px;line-height:1}
-#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:48px;font-size:13px;color:#fff}
+#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:6px 8px;border-radius:4px;min-height:46px;font-size:13px;color:#fff}
 .evp-label{font-size:10px;color:#00ffccaa;display:block;margin-bottom:2px}
 #bottom-panel{background:#0a1118;border-top:1px solid #00ffcc44;padding:8px 10px;z-index:4}
-canvas#spectrogram{width:100%;height:50px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:8px}
+canvas#spectrogram{width:100%;height:45px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:8px}
 .controls{display:flex;flex-direction:column;gap:6px}
 .slider-row{display:flex;justify-content:space-between;align-items:center;font-size:11px}
 input[type="range"]{width:50%;accent-color:#00ffcc}
-button{width:100%;background:#00ffcc;color:#05080a;border:none;padding:10px;font-weight:bold;font-size:12px;border-radius:4px;cursor:pointer;text-transform:uppercase}
+.btn-row{display:flex;gap:6px}
+button{flex:1;background:#00ffcc;color:#05080a;border:none;padding:10px 6px;font-weight:bold;font-size:11px;border-radius:4px;cursor:pointer;text-transform:uppercase}
+button.cam-btn{background:#0099ff;color:#fff;display:none}
+button.mode-btn{background:#223344;color:#00ffcc;border:1px solid #00ffcc55;display:none}
+button.mode-btn.auto-on{background:#ff0055;color:#fff;border-color:#fff}
 button:disabled{background:#334444;color:#889999}
 </style>
 </head>
 <body>
 <header>
 <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO INÍCIO</span></div>
-<div id="fps-counter">FUSÃO ESPECTRAL</div>
+<div id="snap-counter">FOTOS: 0</div>
 </header>
 <div id="viewport">
+<div id="flash-fx"></div>
 <div id="sync-alert">⚡ FORMA + SOM SINCRONIZADO</div>
 <video id="webcam" autoplay playsinline muted></video>
 <canvas id="overlay"></canvas>
@@ -57,18 +63,75 @@ button:disabled{background:#334444;color:#889999}
 <canvas id="spectrogram"></canvas>
 <div class="controls">
 <div class="slider-row"><label for="sensitivity">Sensibilidade Silhueta: <span id="sens-val">20%</span></label><input type="range" id="sensitivity" min="5" max="60" value="20"></div>
-<button id="start-btn">Iniciar Scanner Híbrido</button>
+<div class="btn-row">
+<button id="start-btn">Iniciar Scanner</button>
+<button id="mode-btn" class="mode-btn">MODO: MANUAL</button>
+<button id="snap-btn" class="cam-btn">📷 CAPTURAR</button>
+</div>
 </div>
 </div>
 <script>
-const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),eventType=document.getElementById('event-type'),fusionHz=document.getElementById('fusion-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
+const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),eventType=document.getElementById('event-type'),fusionHz=document.getElementById('fusion-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx');
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
-let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0;
+let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0;
 
 const animaisLista=['dog','cat','bird','horse','sheep','cow','elephant','bear','zebra','giraffe'];
 const ligacoesEsqueleto=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16],[0,5],[0,6]];
 
 sensSlider.addEventListener('input',(e)=>{minConfidence=e.target.value/100;sensVal.textContent=e.target.value+'%';});
+
+modeBtn.addEventListener('click',()=>{
+modoAuto=!modoAuto;
+if(modoAuto){
+modeBtn.textContent="MODO: AUTO ⚡";
+modeBtn.classList.add('auto-on');
+}else{
+modeBtn.textContent="MODO: MANUAL";
+modeBtn.classList.remove('auto-on');
+}
+});
+
+snapBtn.addEventListener('click',()=>capturarEvidencia("MANUAL"));
+
+function capturarEvidencia(origem){
+if(!isRunning)return;
+flashFx.style.opacity='0.85';
+setTimeout(()=>flashFx.style.opacity='0',150);
+
+const snapC=document.createElement('canvas');
+snapC.width=video.videoWidth;
+snapC.height=video.videoHeight;
+const sCtx=snapC.getContext('2d');
+
+sCtx.filter='contrast(135%) grayscale(60%)';
+sCtx.drawImage(video,0,0,snapC.width,snapC.height);
+sCtx.filter='none';
+sCtx.drawImage(overlay,0,0,snapC.width,snapC.height);
+
+sCtx.fillStyle='rgba(5, 12, 18, 0.85)';
+sCtx.fillRect(0,snapC.height-54,snapC.width,54);
+sCtx.strokeStyle='#00ffcc';
+sCtx.lineWidth=2;
+sCtx.strokeRect(0,snapC.height-54,snapC.width,54);
+
+const agora=new Date();
+const dataHora=agora.toLocaleDateString('pt-BR')+' '+agora.toLocaleTimeString('pt-BR');
+sCtx.fillStyle='#00ffcc';
+sCtx.font='bold 12px monospace';
+sCtx.fillText(`PHANTASM [${origem}] | ${dataHora} | ${fusionHz.textContent}`,10,snapC.height-34);
+
+sCtx.fillStyle='#ffffff';
+sCtx.font='bold 14px monospace';
+sCtx.fillText(`EVP: ${evpTranscript.textContent} ${emojiDisplay.textContent}`,10,snapC.height-12);
+
+const link=document.createElement('a');
+link.download=`phantasm_${origem.toLowerCase()}_${Date.now()}.png`;
+link.href=snapC.toDataURL('image/png');
+link.click();
+
+totalFotos++;
+snapCounter.textContent=`FOTOS: ${totalFotos}`;
+}
 
 startBtn.addEventListener('click',async()=>{
 startBtn.disabled=true;statusText.textContent="ATIVANDO FUSÃO DE ÁUDIO...";
@@ -91,13 +154,14 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO AMBIENTE";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO";
 startBtn.style.display='none';
+modeBtn.style.display='block';
+snapBtn.style.display='block';
 evpTranscript.textContent="Analisando espectro e voz em tempo real...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
-
 function iniciarVozLivre(){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR)return;
@@ -123,33 +187,20 @@ for(let i=1;i<energias.length-1;i++){
 if(energias[i]>energias[i-1]+3&&energias[i]>energias[i+1]+3)pulsos++;
 variacaoTom+=Math.abs(curvaFreq[i]-curvaFreq[i-1]);
 }
-
-// 1. Picos secos e abruptos
 if(duracaoMs<180&&maxPico>22)return{tag:"[ ESTALO ]",emoji:"💥"};
 if(duracaoMs<260&&maxPico>16)return{tag:"[ BARULHOS ]",emoji:"🔊"};
-
-// 2. Sons externos graves / motores / trovão
 if(subEn>audEn*1.4&&duracaoMs>1200&&maxPico>20)return{tag:"[ TROVÃO ]",emoji:"⛈️"};
 if(subEn>audEn*1.2&&duracaoMs>900&&pulsos>=2)return{tag:"[ CARRO / MOTO ]",emoji:"🚗"};
-
-// 3. Som intermitente agudo
 if(mediaFreq>0.55&&pulsos>=3&&duracaoMs>800)return{tag:"[ SIRENE ]",emoji:"🚨"};
-
-// 4. Sussurro e Chiado
 if(maxPico<=11&&mediaFreq>0.50&&duracaoMs>=250)return{tag:"[ SUSSURRO ]",emoji:"🤫"};
 if(duracaoMs>1500&&pulsos<=1&&mediaFreq>0.45)return{tag:"[ CHIADO ]",emoji:"📻"};
-
-// 5. Som prolongado e entoado (Canto)
 if(duracaoMs>1100&&variacaoTom<1.5&&audEn>subEn){
 const frase=vozLivreAtiva?` "${vozLivreAtiva}"`:"";
 return{tag:`[ CANTO... ]${frase}`,emoji:"🎶"};
 }
-
-// 6. Entrando na faixa humana (palavras ou frases reais detectadas)
 if(vozLivreAtiva&&(Date.now()-tempoUltimaVoz<2000)){
 return{tag:`"${vozLivreAtiva}"`,emoji:"🗣️"};
 }
-
 return null;
 }
 
@@ -158,7 +209,7 @@ const src=aCtx.createMediaStreamSource(stream);
 const an=aCtx.createAnalyser();
 an.fftSize=1024;src.connect(an);
 const bLen=an.frequencyBinCount,freqArr=new Uint8Array(bLen),waveArr=new Uint8Array(an.fftSize);
-specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||50;
+specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||45;
 
 function loopAudio(){
 requestAnimationFrame(loopAudio);
@@ -166,7 +217,6 @@ an.getByteFrequencyData(freqArr);an.getByteTimeDomainData(waveArr);
 let pico=0;
 for(let i=0;i<waveArr.length;i++){const amp=Math.abs(waveArr[i]-128);if(amp>pico)pico=amp;}
 
-// Separa faixa subgrave (<60Hz) e faixa audível vocal (300-3400Hz) e funde
 let sub=0,aud=0,agudo=0;
 for(let i=1;i<=3;i++)sub+=freqArr[i];
 for(let i=7;i<=80;i++)aud+=freqArr[i];
@@ -275,7 +325,17 @@ const poses=await poseDetector.estimatePoses(video);
 desenharEsqueleto(poses,audioPeakActive?'#ff0055':'#00ffcc');
 }
 
-if(found&&audioPeakActive){syncAlert.style.display='block';emojiDisplay.textContent='⚡';}else syncAlert.style.display='none';
+if(found&&audioPeakActive){
+syncAlert.style.display='block';
+emojiDisplay.textContent='⚡';
+const agora=Date.now();
+if(modoAuto&&(agora-ultimaFotoAuto>6000)){
+ultimaFotoAuto=agora;
+capturarEvidencia("AUTO");
+}
+}else{
+syncAlert.style.display='none';
+}
 requestAnimationFrame(detectFrame);
 }
 </script>
