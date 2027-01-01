@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - 100% IA Tempo Real</title>
+<title>Phantasm EVP - Scanner Completo</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -16,7 +16,7 @@ body{background:#05080a;color:#00ffcc;display:flex;flex-direction:column;height:
 header{padding:6px 8px;background:#0a1118;border-bottom:1px solid #00ffcc44;display:flex;justify-content:space-between;align-items:center;font-size:10px}
 .status-dot{width:8px;height:8px;border-radius:50%;background:#ff3333;display:inline-block;margin-right:4px}
 .status-dot.active{background:#00ffcc;box-shadow:0 0 8px #00ffcc}
-.hdr-right{display:flex;gap:6px;align-items:center}
+.hdr-right{display:flex;gap:5px;align-items:center}
 .mini-btn{background:#15222e;color:#00ffcc;border:1px solid #00ffcc55;padding:3px 6px;border-radius:3px;font-size:10px;cursor:pointer}
 .mini-btn.ai-ready{background:#00ffcc;color:#05080a;font-weight:bold}
 #viewport{position:relative;flex:1;width:100%;background:#000;display:flex;justify-content:center;align-items:center;overflow:hidden}
@@ -51,6 +51,7 @@ button:disabled{background:#334444;color:#889999}
 <header>
 <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO</span></div>
 <div class="hdr-right">
+<button id="sonar-btn" class="mini-btn ai-ready">🔊 SOM: ON</button>
 <button id="ai-key-btn" class="mini-btn">🔑 IA: OFF</button>
 <span id="snap-counter">FOTOS: 0</span>
 </div>
@@ -177,15 +178,47 @@ evpTranscript.innerHTML=`${origemSom}<br><span class="evp-word">ONDA: [${fonemas
 }
 iaProcessando=false;
 }
+const sonarBtn=document.getElementById('sonar-btn');
+let sonarAtivo=true,oscSonar=null,gainSonar=null;
+sonarBtn.addEventListener('click',()=>{
+sonarAtivo=!sonarAtivo;
+sonarBtn.textContent=sonarAtivo?"🔊 SOM: ON":"🔇 SOM: OFF";
+sonarBtn.classList.toggle('ai-ready',sonarAtivo);
+if(!sonarAtivo&&gainSonar)gainSonar.gain.value=0;
+});
+
+function iniciarRetornoSonoro(aCtx){
+oscSonar=aCtx.createOscillator();
+gainSonar=aCtx.createGain();
+oscSonar.type='sine';
+oscSonar.frequency.value=180;
+gainSonar.gain.value=0;
+oscSonar.connect(gainSonar);
+gainSonar.connect(aCtx.destination);
+oscSonar.start();
+}
+
+function modularRetornoSonoro(pico,hz,sub20){
+if(!sonarAtivo||!gainSonar||!oscSonar)return;
+if(pico>=limiarAudio){
+const freqAlvo=Math.min(950,Math.max(110,(hz*0.35)+(sub20*2)));
+oscSonar.frequency.setTargetAtTime(freqAlvo,0,0.04);
+gainSonar.gain.setTargetAtTime(Math.min(0.12,(pico/100)*0.12),0,0.03);
+}else{
+gainSonar.gain.setTargetAtTime(0,0,0.08);
+}
+}
+
 startBtn.addEventListener('click',async()=>{
 if(!geminiKey&&!configurarChaveIA()){
 alert("É necessário conectar a chave da IA para operar em tempo real.");
 return;
 }
-startBtn.disabled=true;statusText.textContent="ATIVANDO ANALISADOR -20Hz...";
+startBtn.disabled=true;statusText.textContent="ATIVANDO SONAR & -20Hz...";
 try{
 const aCtx=new(window.AudioContext||window.webkitAudioContext)();
 await aCtx.resume();
+iniciarRetornoSonoro(aCtx);
 const audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
 iniciarAnaliseCompleta(aCtx,audioStream);
 iniciarVozLivre();
@@ -201,9 +234,9 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • ESCANEANDO";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • SONAR ATIVO";
 startBtn.style.display='none';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="IA conectada. Aguardando ondas sonoras...";
+evpTranscript.textContent="Escutando animais, ambiente e infrassom (-20Hz)...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
@@ -244,18 +277,18 @@ const maxSub20=Math.max(...sub20Arr);
 const mediaSub20=sub20Arr.reduce((a,b)=>a+b,0)/sub20Arr.length;
 
 let tagSub20="";
-if(mediaSub20>35){
-if(duracaoMs<220&&maxSub20>80)tagSub20="[ ESTALO ]";
+if(mediaSub20>30){
+if(duracaoMs<220&&maxSub20>75)tagSub20="[ ESTALO ]";
 else if(maxPico<=12)tagSub20="[ SUSSURRO ]";
 else tagSub20="[ BARULHOS ESTRANHOS ]";
 }
 
-if(picoHzDominante>=2200&&duracaoMs>=100)return{fonte:"[ PÁSSAROS ]",tipo:"ANIMAL",emoji:"🐦",subTag:tagSub20,mescla:true};
-if(picoHzDominante>=1100&&picoHzDominante<2200&&duracaoMs>=700)return{fonte:"[ GALO / AVE ]",tipo:"ANIMAL",emoji:"🐓",subTag:tagSub20,mescla:true};
-if(picoHzDominante>=450&&picoHzDominante<1150&&maxPico>16&&duracaoMs<950)return{fonte:"[ CACHORRO ]",tipo:"ANIMAL",emoji:"🐕",subTag:tagSub20,mescla:true};
-if((picoHzDominante>=85&&picoHzDominante<450&&duracaoMs>=280)||(vozLivreAtiva&&Date.now()-tempoUltimaVoz<2000)){
-const falaReal=vozLivreAtiva&&(Date.now()-tempoUltimaVoz<2200)?` "${vozLivreAtiva}"`:"";
-return{fonte:`[ VOZ HUMANA ]${falaReal}`,tipo:"HUMANO",emoji:"🗣️",subTag:tagSub20,mescla:false};
+if(picoHzDominante>=2000&&duracaoMs>=80)return{fonte:"[ PÁSSAROS ]",tipo:"ANIMAL",emoji:"🐦",subTag:tagSub20,mescla:true};
+if(picoHzDominante>=950&&picoHzDominante<2000&&duracaoMs>=550)return{fonte:"[ GALO / AVE ]",tipo:"ANIMAL",emoji:"🐓",subTag:tagSub20,mescla:true};
+if(picoHzDominante>=320&&picoHzDominante<950&&maxPico>12&&duracaoMs<900)return{fonte:"[ CACHORRO / ANIMAL ]",tipo:"ANIMAL",emoji:"🐕",subTag:tagSub20,mescla:true};
+
+if(vozLivreAtiva&&(Date.now()-tempoUltimaVoz<1800)){
+return{fonte:"[ VOZ HUMANA DETECTADA ]",tipo:"HUMANO",emoji:"🗣️",subTag:tagSub20,mescla:true};
 }
 
 if(tagSub20!==""){
@@ -263,8 +296,8 @@ const emo=tagSub20==="[ ESTALO ]"?"💥":(tagSub20==="[ SUSSURRO ]"?"🤫":"🌀
 return{fonte:tagSub20,tipo:"SUB-20Hz",emoji:emo,subTag:"",mescla:true};
 }
 
-if(duracaoMs<180&&maxPico>15)return{fonte:"[ ESTALO ]",tipo:"AMBIENTE",emoji:"💥",subTag:"",mescla:true};
-if(maxPico<=10&&picoHzDominante>1500)return{fonte:"[ SUSSURRO ]",tipo:"AMBIENTE",emoji:"🤫",subTag:"",mescla:true};
+if(duracaoMs<180&&maxPico>14)return{fonte:"[ ESTALO ]",tipo:"AMBIENTE",emoji:"💥",subTag:"",mescla:true};
+if(maxPico<=10&&picoHzDominante>1200)return{fonte:"[ SUSSURRO ]",tipo:"AMBIENTE",emoji:"🤫",subTag:"",mescla:true};
 return{fonte:"[ BARULHOS ESTRANHOS ]",tipo:"AMBIENTE",emoji:"🔊",subTag:"",mescla:true};
 }
 function iniciarAnaliseCompleta(aCtx,stream){
@@ -292,6 +325,7 @@ if(hz<600)somaGrave+=val;else somaAgudo+=val;
 }
 sub20Val=cntSub?sub20Val/cntSub:0;
 sub20Hz.textContent=`-20Hz:${Math.round(sub20Val)}dB`;
+modularRetornoSonoro(pico,picoHz,sub20Val);
 
 const perfilInst=somaAgudo/(somaGrave+somaAgudo+1);
 const w=specCanvas.width,h=specCanvas.height;
