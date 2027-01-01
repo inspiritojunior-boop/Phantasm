@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Phantasm EVP - Voz IA & Presença Estranha</title>
+<title>Phantasm EVP - Comunicador IA</title>
 <script>
 function carregarIA(c){const s=document.createElement('script');s.src='https://cdn.'+'jsdelivr.net/npm/'+c;s.async=false;document.head.appendChild(s);}
 carregarIA('@tensorflow/tfjs@4.10.0/dist/tf.min.js');
@@ -31,20 +31,24 @@ canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index
 .badge.sub{border-color:#aa00ff;color:#dd88ff}
 .badge.anim{border-color:#ffaa00;color:#ffcc55}
 #emoji-display{font-size:24px;line-height:1}
-#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:5px 7px;border-radius:4px;min-height:52px;font-size:12px;color:#fff;line-height:1.35}
+#question-bar{background:#160c24;border:1px solid #aa00ff66;padding:4px 7px;border-radius:4px;font-size:11px;color:#e0aaff;display:none}
+#evp-text-box{background:#020508;border:1px solid #00ffcc33;padding:5px 7px;border-radius:4px;min-height:48px;font-size:12px;color:#fff;line-height:1.35}
 .evp-label{font-size:9px;color:#00ffccaa;display:block;margin-bottom:2px}
 .evp-word{color:#00ffcc;font-weight:bold;font-size:13px}
 #bottom-panel{background:#0a1118;border-top:1px solid #00ffcc44;padding:6px 10px;z-index:4}
-canvas#spectrogram{width:100%;height:36px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:6px}
+canvas#spectrogram{width:100%;height:34px;background:#020406;border:1px solid #00ffcc33;display:block;margin-bottom:6px}
 .controls{display:flex;flex-direction:column;gap:4px}
 .slider-row{display:flex;justify-content:space-between;align-items:center;font-size:10px}
 input[type="range"]{width:52%;accent-color:#00ffcc}
-.btn-row{display:flex;gap:6px;margin-top:2px}
-button.act-btn{flex:1;background:#00ffcc;color:#05080a;border:none;padding:9px 6px;font-weight:bold;font-size:11px;border-radius:4px;cursor:pointer;text-transform:uppercase}
+.btn-row{display:flex;gap:5px;margin-top:2px}
+button.act-btn{flex:1;background:#00ffcc;color:#05080a;border:none;padding:9px 4px;font-weight:bold;font-size:10px;border-radius:4px;cursor:pointer;text-transform:uppercase}
+button.ask-btn{background:#9900ff;color:#fff;display:none}
+button.ask-btn.listening{background:#ff0055;animation:pulse 1s infinite}
 button.cam-btn{background:#0099ff;color:#fff;display:none}
 button.mode-btn{background:#223344;color:#00ffcc;border:1px solid #00ffcc55;display:none}
-button.mode-btn.auto-on{background:#ff0055;color:#fff;border-color:#fff}
+button.mode-btn.auto-on{background:#ff6600;color:#fff;border-color:#fff}
 button:disabled{background:#334444;color:#889999}
+@keyframes pulse{0%{opacity:1}50%{opacity:0.6}100%{opacity:1}}
 </style>
 </head>
 <body>
@@ -69,8 +73,9 @@ button:disabled{background:#334444;color:#889999}
 </div>
 <div id="emoji-display">📡</div>
 </div>
+<div id="question-bar">❓ PERGUNTA: <span id="question-text">...</span></div>
 <div id="evp-text-box">
-<span class="evp-label">EVENTO ACÚSTICO & VOZ EVP DA IA (TEMPO REAL):</span>
+<span class="evp-label">EVENTO ACÚSTICO & RESPOSTA EVP DA IA:</span>
 <div id="evp-transcript">Conecte a chave da IA e inicie o scanner...</div>
 </div>
 </div>
@@ -82,21 +87,25 @@ button:disabled{background:#334444;color:#889999}
 <div class="slider-row"><label for="audio-sens">Sensib. Áudio: <span id="audio-val">85%</span></label><input type="range" id="audio-sens" min="10" max="100" value="85"></div>
 <div class="btn-row">
 <button id="start-btn" class="act-btn">Iniciar Scanner IA</button>
-<button id="mode-btn" class="act-btn mode-btn">MODO: MANUAL</button>
-<button id="snap-btn" class="act-btn cam-btn">📷 CAPTURAR</button>
+<button id="ask-btn" class="act-btn ask-btn">🎙️ PERGUNTAR</button>
+<button id="mode-btn" class="act-btn mode-btn">AUTO: OFF</button>
+<button id="snap-btn" class="act-btn cam-btn">📷 FOTO</button>
 </div>
 </div>
 </div>
 <script>
-const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),aiKeyBtn=document.getElementById('ai-key-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),audioSlider=document.getElementById('audio-sens'),audioVal=document.getElementById('audio-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),bioTag=document.getElementById('bio-tag'),sub20Hz=document.getElementById('sub20-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx');
+const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),askBtn=document.getElementById('ask-btn'),modeBtn=document.getElementById('mode-btn'),snapBtn=document.getElementById('snap-btn'),aiKeyBtn=document.getElementById('ai-key-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),audioSlider=document.getElementById('audio-sens'),audioVal=document.getElementById('audio-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),snapCounter=document.getElementById('snap-counter'),syncAlert=document.getElementById('sync-alert'),bioTag=document.getElementById('bio-tag'),sub20Hz=document.getElementById('sub20-hz'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript'),flashFx=document.getElementById('flash-fx'),questionBar=document.getElementById('question-bar'),questionText=document.getElementById('question-text');
 const procCanvas=document.createElement('canvas'),procCtx=procCanvas.getContext('2d',{willReadFrequently:true});
 let model=null,poseDetector=null,isRunning=false,minConfidence=0.20,limiarAudio=2,ganhoVisual=2.8,audioPeakActive=false,lastAudioPeakTime=0,curvaFreq=new Array(),picosEnergia=new Array(),picosSub20=new Array(),inicioOnda=0,ultimoEventoTime=0,vozLivreAtiva="",tempoUltimaVoz=0,modoAuto=false,totalFotos=0,ultimaFotoAuto=0,iaProcessando=false,ultimoChamadoIA=0,historicoPitch=new Array(),falandoEVP=false;
+
+// Variáveis do modo Pergunta -> Resposta Ambiental
+let ouvindoPergunta=false,aguardandoRespostaEVP=false,perguntaAtual="",evpsColetados=new Array(),timerJanelaResposta=null;
 
 let geminiKey=localStorage.getItem('phantasm_gemini_key')||"";
 if(geminiKey){aiKeyBtn.textContent="🔑 IA: CONECTADA";aiKeyBtn.classList.add('ai-ready');}
 
 function configurarChaveIA(){
-const k=prompt("Para manter a leitura 100% em tempo real sem banco local, cole sua chave API do Google AI Studio (Gemini):",geminiKey);
+const k=prompt("Cole sua chave API gratuita do Google AI Studio (Gemini) para operar em tempo real:",geminiKey);
 if(k&&k.trim()!==""){
 geminiKey=k.trim();
 localStorage.setItem('phantasm_gemini_key',geminiKey);
@@ -106,7 +115,6 @@ return true;
 }
 return false;
 }
-
 aiKeyBtn.addEventListener('click',configurarChaveIA);
 
 const animaisLista=['dog','cat','bird','horse','sheep','cow','elephant','bear','zebra','giraffe'];
@@ -122,8 +130,8 @@ ganhoVisual=0.8+(v/25);
 
 modeBtn.addEventListener('click',()=>{
 modoAuto=!modoAuto;
-if(modoAuto){modeBtn.textContent="MODO: AUTO ⚡";modeBtn.classList.add('auto-on');}
-else{modeBtn.textContent="MODO: MANUAL";modeBtn.classList.remove('auto-on');}
+if(modoAuto){modeBtn.textContent="AUTO: ON ⚡";modeBtn.classList.add('auto-on');}
+else{modeBtn.textContent="AUTO: OFF";modeBtn.classList.remove('auto-on');}
 });
 
 snapBtn.addEventListener('click',()=>capturarEvidencia("MANUAL"));
@@ -158,18 +166,96 @@ totalFotos++;snapCounter.textContent=`FOTOS: ${totalFotos}`;
 
 function falarTextoEVP(frase){
 if(!sonarAtivo||!window.speechSynthesis)return;
-const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️]/g,'').trim();
+const limpo=frase.replace(/["'“”⚡👻🗣️🐾🐦🐓🐕💥🤫🌀🔊⚠️❓]/g,'').trim();
 if(!limpo)return;
 window.speechSynthesis.cancel();
 const fala=new SpeechSynthesisUtterance(limpo);
-fala.lang='pt-BR';
-fala.pitch=0.65;
-fala.rate=0.85;
-fala.volume=1.0;
+fala.lang='pt-BR';fala.pitch=0.65;fala.rate=0.85;fala.volume=1.0;
 fala.onstart=()=>{falandoEVP=true;};
 fala.onend=()=>{setTimeout(()=>{falandoEVP=false;},700);};
 fala.onerror=()=>{falandoEVP=false;};
 window.speechSynthesis.speak(fala);
+}
+
+// Botão de Pergunta: capta a fala do investigador e abre janela de resposta do ambiente
+askBtn.addEventListener('click',()=>{
+if(ouvindoPergunta||aguardandoRespostaEVP)return;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){
+const manual=prompt("Digite sua pergunta para o ambiente:");
+if(manual&&manual.trim()!=="")iniciarJanelaResposta(manual.trim());
+return;
+}
+ouvindoPergunta=true;
+askBtn.classList.add('listening');
+askBtn.textContent="FALE AGORA...";
+questionBar.style.display='block';
+questionText.textContent="Ouvindo sua pergunta...";
+evpTranscript.innerHTML="Aguardando você terminar a pergunta...";
+
+const recPerg=new SR();
+recPerg.lang='pt-BR';
+recPerg.interimResults=false;
+recPerg.maxAlternatives=1;
+recPerg.onresult=(e)=>{
+const txt=e.results[0][0].transcript;
+ouvindoPergunta=false;
+askBtn.classList.remove('listening');
+iniciarJanelaResposta(txt);
+};
+recPerg.onerror=()=>{
+ouvindoPergunta=false;
+askBtn.classList.remove('listening');
+askBtn.textContent="🎙️ PERGUNTAR";
+questionText.textContent="Não ouvi. Tente novamente.";
+};
+recPerg.onend=()=>{
+if(ouvindoPergunta){
+ouvindoPergunta=false;
+askBtn.classList.remove('listening');
+askBtn.textContent="🎙️ PERGUNTAR";
+}
+};
+recPerg.start();
+});
+
+function iniciarJanelaResposta(pergunta){
+perguntaAtual=pergunta;
+questionBar.style.display='block';
+questionText.textContent=`"${perguntaAtual}"`;
+aguardandoRespostaEVP=true;
+evpsColetados=new Array();
+askBtn.textContent="ESCUTANDO AMBIENTE...";
+evpTranscript.innerHTML=`<span class="evp-word">📡 Reunindo sinais e EVPs do ambiente (7s)...</span>`;
+
+clearTimeout(timerJanelaResposta);
+timerJanelaResposta=setTimeout(()=>{
+aguardandoRespostaEVP=false;
+askBtn.textContent="🎙️ PERGUNTAR";
+sintetizarRespostaPergunta();
+},7000);
+}
+
+async function sintetizarRespostaPergunta(){
+const pacoteSinais=evpsColetados.length>0?evpsColetados.join(" | "):"Silêncio profundo, leve vibração sub-20Hz [SU-A]";
+evpTranscript.innerHTML=`<span class="evp-word">⏳ IA cruzando sinais com sua pergunta...</span>`;
+try{
+const promptResp=`Você é o núcleo de interpretação EVP do scanner Phantasm. Um investigador fez esta pergunta ao ambiente: "${perguntaAtual}". Nos 7 segundos seguintes, os sensores captaram estes sinais físicos, sons e fonemas: [${pacoteSinais}]. Analise se há alguma resposta emergindo desses fonemas e vibrações relacionada à pergunta e formule uma resposta curta e coerente em português (máximo 5 palavras). Responda APENAS com a resposta entre aspas e 1 emoji.`;
+const host='generativelanguage.'+'googleapis.com';
+const path='/v1beta/models/gemini-2.5-flash:generateContent?key=';
+const resp=await fetch('https://'+host+path+geminiKey,{
+method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({contents:[{parts:[{text:promptResp}]}]})
+});
+const json=await resp.json();
+const textoIA=json?.candidates?.[0]?.content?.parts?.[0]?.text;
+if(textoIA){
+evpTranscript.innerHTML=`RESPOSTA DO AMBIENTE:<br><span class="evp-word">${textoIA.trim()}</span>`;
+falarTextoEVP(textoIA);
+}
+}catch(e){
+evpTranscript.innerHTML=`SINAIS CAPTADOS:<br><span class="evp-word">${pacoteSinais}</span>`;
+}
 }
 
 async function interpretarMesclaComIA(origemSom,subInfo,fonemasBrutos){
@@ -219,7 +305,7 @@ oscSonar.start();
 }
 
 function modularRetornoSonoro(pico,hz,sub20){
-if(!sonarAtivo||!gainSonar||!oscSonar||falandoEVP){
+if(!sonarAtivo||!gainSonar||!oscSonar||falandoEVP||ouvindoPergunta){
 if(gainSonar)gainSonar.gain.setTargetAtTime(0,0,0.05);
 return;
 }
@@ -257,9 +343,9 @@ model=await cocoSsd.load({base:'lite_mobilenet_v2'});
 if(window.poseDetection){
 poseDetector=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING});
 }
-isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • VOZ ATIVA";
-startBtn.style.display='none';modeBtn.style.display='block';snapBtn.style.display='block';
-evpTranscript.textContent="Escutando presença, animais e infrassom (-20Hz)...";
+isRunning=true;statusLed.classList.add('active');statusText.textContent="IA ONLINE • COMUNICADOR ATIVO";
+startBtn.style.display='none';askBtn.style.display='block';modeBtn.style.display='block';snapBtn.style.display='block';
+evpTranscript.textContent="Escutando ambiente ou toque em PERGUNTAR...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
@@ -270,12 +356,12 @@ if(!SR)return;
 const rec=new SR();
 rec.lang='pt-BR';rec.continuous=true;rec.interimResults=true;
 rec.onresult=(e)=>{
-if(falandoEVP)return;
+if(falandoEVP||ouvindoPergunta)return;
 let t='';
 for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;
 if(t.trim()!==''){vozLivreAtiva=t.trim();tempoUltimaVoz=Date.now();}
 };
-rec.onend=()=>{if(isRunning)try{rec.start();}catch(e){}};
+rec.onend=()=>{if(isRunning&&!ouvindoPergunta)try{rec.start();}catch(e){}};
 try{rec.start();}catch(e){}
 }
 
@@ -330,7 +416,7 @@ const an=aCtx.createAnalyser();
 an.fftSize=4096;src.connect(an);
 const binHz=aCtx.sampleRate/an.fftSize;
 const bLen=an.frequencyBinCount,freqArr=new Uint8Array(bLen),waveArr=new Uint8Array(an.fftSize);
-specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||36;
+specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||34;
 
 function loopAudio(){
 requestAnimationFrame(loopAudio);
@@ -356,17 +442,17 @@ const w=specCanvas.width,h=specCanvas.height;
 specCtx.drawImage(specCanvas,-2,0);
 specCtx.fillStyle='#020406';specCtx.fillRect(w-2,0,2,h);
 const yOnda=h/2+(((waveArr.at(0)-128)*ganhoVisual)/128)*(h/2);
-specCtx.fillStyle=sub20Val>45?'#aa00ff':(pico>=limiarAudio&&!falandoEVP?'#00ffcc':'#336688');
+specCtx.fillStyle=ouvindoPergunta?'#9900ff':(sub20Val>45?'#aa00ff':(pico>=limiarAudio&&!falandoEVP?'#00ffcc':'#336688'));
 specCtx.fillRect(w-2,Math.min(h-2,Math.max(0,yOnda)),2,3);
 
 const agora=Date.now();
-if(pico>=limiarAudio&&!falandoEVP){
+if(pico>=limiarAudio&&!falandoEVP&&!ouvindoPergunta){
 if(curvaFreq.length===0){inicioOnda=agora;historicoPitch=new Array();picosSub20=new Array();}
 audioPeakActive=true;lastAudioPeakTime=agora;
 curvaFreq.push(perfilInst);picosEnergia.push(pico);picosSub20.push(sub20Val);
 if(picoHz>0)historicoPitch.push(picoHz);
 }else{
-if(!falandoEVP&&curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
+if(!falandoEVP&&!ouvindoPergunta&&curvaFreq.length>=2&&(agora-ultimoEventoTime>550)){
 const duracao=agora-inicioOnda;
 historicoPitch.sort((a,b)=>a-b);
 const hzDominante=historicoPitch.length>0?historicoPitch[Math.floor(historicoPitch.length/2)]:300;
@@ -375,12 +461,18 @@ ultimoEventoTime=agora;
 bioTag.textContent=`FONTE: ${analise.tipo} (${Math.round(hzDominante)}Hz)`;
 emojiDisplay.textContent=analise.emoji;
 const linhaTags=analise.subTag?`${analise.fonte} + ${analise.subTag}`:analise.fonte;
-if(analise.mescla){
 const fonemasEVP=buscarPareidoliaVocal(curvaFreq);
+
+if(aguardandoRespostaEVP){
+// Coleta todos os sinais e fonemas durante os 7 segundos após a pergunta
+evpsColetados.push(`${linhaTags} (-20Hz:${Math.round(sub20Val)}dB, fonema:${fonemasEVP})`);
+evpTranscript.innerHTML=`Coletando sinais (${evpsColetados.length}):<br><span class="evp-word">${linhaTags} [${fonemasEVP}]</span>`;
+}else if(analise.mescla){
 interpretarMesclaComIA(linhaTags,`-20Hz:${Math.round(sub20Val)}dB`,fonemasEVP);
 }else{
 evpTranscript.innerHTML=linhaTags;
 }
+
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
 }else if(curvaFreq.length>0&&agora-lastAudioPeakTime>300){
 curvaFreq=new Array();picosEnergia=new Array();picosSub20=new Array();historicoPitch=new Array();
@@ -444,15 +536,12 @@ const corLaranja=pulsoPisca?'#ff6600':'#ffbb00';
 const cor=isPresenca?corLaranja:'#00ffcc';
 
 desenharEsbocoContorno(x,y,w,h,cor);
-
-// Quadrado piscante em laranja intenso para Presença Estranha
 ctx.strokeStyle=cor;
 ctx.lineWidth=isPresenca?(pulsoPisca?3.5:1.5):2;
 if(!isPresenca)ctx.setLineDash([4,4]);
 ctx.strokeRect(x,y,w,h);
 ctx.setLineDash([]);
 
-// Etiqueta destacada
 ctx.fillStyle=cor;
 ctx.font='bold 13px monospace';
 ctx.fillText(`⚠️ ${rotulo} [${sc}%]`,x,y>20?y-6:y+16);
