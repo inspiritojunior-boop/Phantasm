@@ -220,9 +220,39 @@ window.speechSynthesis.speak(fala);
 }
 
 askBtn.addEventListener('click',()=>{
-const pergunta=prompt("Digite ou use o microfone do teclado para fazer sua pergunta ao ambiente:");
-if(!pergunta||pergunta.trim()==="")return;
-perguntaAtual=pergunta.trim();
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){
+const p=prompt("Digite sua pergunta para o ambiente:");
+if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
+return;
+}
+askBtn.textContent="🔴 FALE AGORA...";
+questionBar.style.display='block';
+questionText.textContent="Ouvindo sua voz...";
+evpTranscript.innerHTML=`<span class="evp-word">🎙️ Fale sua pergunta agora...</span>`;
+
+const rec=new SR();
+rec.lang='pt-BR';
+rec.interimResults=false;
+rec.maxAlternatives=1;
+
+rec.onresult=(e)=>{
+const fala=e.results.at(0).at(0).transcript;
+iniciarLeituraPergunta(fala);
+};
+rec.onerror=()=>{
+askBtn.textContent="🎙️ PERGUNTAR";
+const p=prompt("Microfone ocupado. Digite sua pergunta aqui:");
+if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
+};
+try{rec.start();}catch(e){
+const p=prompt("Digite sua pergunta:");
+if(p&&p.trim()!=="")iniciarLeituraPergunta(p.trim());
+}
+});
+
+function iniciarLeituraPergunta(texto){
+perguntaAtual=texto;
 questionBar.style.display='block';
 questionText.textContent=`"${perguntaAtual}"`;
 aguardandoRespostaEVP=true;
@@ -231,8 +261,8 @@ evpTranscript.innerHTML=`<span class="evp-word">📡 Analisando espectro cromát
 clearTimeout(timerJanelaResposta);
 timerJanelaResposta=setTimeout(()=>{
 if(aguardandoRespostaEVP)dispararRespostaCromatica("Leitura direta do espectro");
-},1800);
-});
+},1500);
+}
 
 function dispararRespostaCromatica(gatilho){
 if(!aguardandoRespostaEVP)return;
@@ -255,13 +285,16 @@ method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({contents:[{parts:[{text:promptResp}]}]})
 });
 const json=await resp.json();
+if(json.error)throw new Error(json.error.message);
 const textoIA=json?.candidates?.at(0)?.content?.parts?.at(0)?.text;
 if(textoIA){
 evpTranscript.innerHTML=`ESPECTRO ${corNoMomento}:<br><span class="evp-word">${textoIA.trim()}</span>`;
 falarTextoEVP(textoIA);
-}
+}else{throw new Error("Sem retorno da IA");}
 }catch(e){
-evpTranscript.innerHTML=`ENERGIA ${corNoMomento}:<br><span class="evp-word">"Sinal detectado no espectro"</span>`;
+const fallback=nivelCromatico>=4?"Saia daqui agora!":"Estou aqui perto de você.";
+evpTranscript.innerHTML=`${corNoMomento} (${e.message}):<br><span class="evp-word">"${fallback}"</span>`;
+falarTextoEVP(fallback);
 }
 }
 
