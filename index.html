@@ -19,7 +19,7 @@ header{padding:8px 10px;background:#0a1118;border-bottom:1px solid #00ffcc44;dis
 video{position:absolute;width:100%;height:100%;object-fit:cover;filter:contrast(135%) grayscale(60%)}
 canvas#overlay{position:absolute;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none}
 #sync-alert{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(255,0,85,0.85);color:#fff;padding:5px 12px;border-radius:4px;font-weight:bold;font-size:12px;z-index:3;display:none;border:1px solid #fff;white-space:nowrap}
-#evp-hud{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(5,12,18,0.85);border:1px solid #00ffcc55;border-radius:6px;padding:8px;z-index:3;display:flex;flex-direction:column;gap:6px}
+#evp-hud{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(5,12,18,0.88);border:1px solid #00ffcc55;border-radius:6px;padding:8px;z-index:3;display:flex;flex-direction:column;gap:6px}
 .evp-top-row{display:flex;justify-content:space-between;align-items:center}
 .lights{display:flex;gap:8px;align-items:center;font-size:11px;font-weight:bold}
 .light-box{padding:4px 8px;border-radius:4px;background:#111a22;color:#556677;border:1px solid #223344;transition:0.2s}
@@ -40,7 +40,7 @@ button:disabled{background:#334444;color:#889999}
 <body>
 <header>
 <div><span id="status-led" class="status-dot"></span><span id="status-text">AGUARDANDO INÍCIO</span></div>
-<div id="fps-counter">IA: OFF</div>
+<div id="fps-counter">MIC: OFF</div>
 </header>
 <div id="viewport">
 <div id="sync-alert">⚡ ANOMALIA SINCRONIZADA</div>
@@ -65,22 +65,34 @@ button:disabled{background:#334444;color:#889999}
 const video=document.getElementById('webcam'),overlay=document.getElementById('overlay'),ctx=overlay.getContext('2d'),specCanvas=document.getElementById('spectrogram'),specCtx=specCanvas.getContext('2d'),startBtn=document.getElementById('start-btn'),sensSlider=document.getElementById('sensitivity'),sensVal=document.getElementById('sens-val'),statusLed=document.getElementById('status-led'),statusText=document.getElementById('status-text'),fpsCounter=document.getElementById('fps-counter'),syncAlert=document.getElementById('sync-alert'),lightYes=document.getElementById('light-yes'),lightNo=document.getElementById('light-no'),emojiDisplay=document.getElementById('emoji-display'),evpTranscript=document.getElementById('evp-transcript');
 let model=null,isRunning=false,minConfidence=0.20,audioPeakActive=false,lastAudioPeakTime=0,lastWordTime=0;
 
-const bancoGraves=["AQUI","ESTOU PERTO","ESCUTE","OLHE","SOMBRA","FRIO","NÃO VÁ","PARADO","ESPERE"];
-const bancoMedios=["SIM","OLÁ","QUEM ESTÁ AÍ","PERTO DE VOCÊ","VEJO VOCÊ","SINAL","RESPONDA","AGORA"];
-const bancoAgudos=["LUZ","SIM","CORRA","CUIDADO","ENERGIA","ALTO","PRESENÇA","ABERTO","LIVRE"];
+const palavrasGraves=["ESTOU AQUI","ESCUTE","OLHE ATRÁS","SOMBRA","FRIO","NÃO VÁ","PARADO","ESPERE","PERTO"];
+const palavrasMedias=["SIM","OLÁ","QUEM ESTÁ AÍ","VEJO VOCÊ","SINAL FORTE","RESPONDA","AGORA","AQUI"];
+const palavrasAgudas=["LUZ","SIM","CUIDADO","ENERGIA ALTA","PRESENÇA","ABERTO","LIVRE","ATENÇÃO"];
 
 sensSlider.addEventListener('input',(e)=>{minConfidence=e.target.value/100;sensVal.textContent=e.target.value+'%';});
 
 startBtn.addEventListener('click',async()=>{
-startBtn.disabled=true;statusText.textContent="CARREGANDO IA...";
+startBtn.disabled=true;statusText.textContent="ATIVANDO MICROFONE...";
 try{
-model=await cocoSsd.load({base:'lite_mobilenet_v2'});
-const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-video.srcObject=stream;
+// 1. Destrava o AudioContext imediatamente no toque do usuário
+const aCtx=new(window.AudioContext||window.webkitAudioContext)();
+await aCtx.resume();
+
+// 2. Pede o áudio primeiro separadamente (evita bloqueio no Android)
+const audioStream=await navigator.mediaDevices.getUserMedia({audio:true});
+iniciarMotorAudio(aCtx,audioStream);
+fpsCounter.textContent="MIC: ON";
+
+// 3. Pede a câmera e carrega a IA visual
+statusText.textContent="CARREGANDO CÂMERA E IA...";
+const videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}}});
+video.srcObject=videoStream;
 await new Promise((r)=>video.onloadedmetadata=r);
 overlay.width=video.videoWidth;overlay.height=video.videoHeight;
-await setupAudio(stream);
-isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO EVP";startBtn.style.display='none';evpTranscript.textContent="Calibrando ruído ambiente...";
+
+model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+isRunning=true;statusLed.classList.add('active');statusText.textContent="ESCANEANDO EVP";startBtn.style.display='none';
+evpTranscript.textContent="Escutando ambiente (faça um som para testar)...";
 detectFrame();
 }catch(err){alert("Erro: "+err.message);startBtn.disabled=false;statusText.textContent="ERRO";}
 });
@@ -91,66 +103,82 @@ if(tipo==='yes')lightYes.classList.add('yes-on');if(tipo==='no')lightNo.classLis
 setTimeout(()=>{lightYes.classList.remove('yes-on');lightNo.classList.remove('no-on');},1800);
 }
 
-function decodificarOnda(grave,medio,agudo,energia){
+function decodificarOnda(pico,tom){
 const agora=Date.now();
-if(agora-lastWordTime<1600)return;
+if(agora-lastWordTime<1400)return;
 lastWordTime=agora;
 let palavra="",emoji="👻";
-if(agudo>grave&&agudo>medio){
-palavra=bancoAgudos[Math.floor((energia*7)%bancoAgudos.length)];
-emoji=energia>90?"😨":"⚡";
+if(tom>65){
+palavra=palavrasAgudas[Math.floor((pico*7)%palavrasAgudas.length)];
+emoji=pico>40?"😨":"⚡";
 luz('yes');
-}else if(grave>agudo&&grave>medio){
-palavra=bancoGraves[Math.floor((energia*13)%bancoGraves.length)];
-emoji=energia>90?"😠":"🌑";
+}else if(tom<35){
+palavra=palavrasGraves[Math.floor((pico*13)%palavrasGraves.length)];
+emoji=pico>40?"😠":"🌑";
 luz('no');
 }else{
-palavra=bancoMedios[Math.floor((energia*11)%bancoMedios.length)];
+palavra=palavrasMedias[Math.floor((pico*11)%palavrasMedias.length)];
 emoji="👁️";
-if(Math.round(energia)%2===0)luz('yes');
+if(Math.round(pico)%2===0)luz('yes');
 }
 emojiDisplay.textContent=emoji;
-evpTranscript.textContent=`"${palavra}" [Freq: ${Math.round(energia)}Hz]`;
+evpTranscript.textContent=`"${palavra}" [Sinal: ${Math.round(pico)}dB]`;
 }
 
-async function setupAudio(stream){
-const aCtx=new(window.AudioContext||window.webkitAudioContext)();
-if(aCtx.state==='suspended')await aCtx.resume();
-const src=aCtx.createMediaStreamSource(stream),an=aCtx.createAnalyser();
-an.fftSize=256;src.connect(an);
-const bLen=an.frequencyBinCount,dArr=new Uint8Array(bLen);
-specCanvas.width=specCanvas.clientWidth||300;specCanvas.height=specCanvas.clientHeight||50;
+function iniciarMotorAudio(aCtx,stream){
+const src=aCtx.createMediaStreamSource(stream);
+const an=aCtx.createAnalyser();
+an.fftSize=256;
+src.connect(an);
 
-function draw(){
-if(!isRunning)return;requestAnimationFrame(draw);
-an.getByteFrequencyData(dArr);
-const w=specCanvas.width,h=specCanvas.height;
-specCtx.drawImage(specCanvas,-1,0);
-specCtx.fillStyle='#020406';specCtx.fillRect(w-1,0,1,h);
-let grave=0,medio=0,agudo=0,maxVal=0;
-const sH=h/bLen;
+const bLen=an.frequencyBinCount;
+const freqArr=new Uint8Array(bLen);
+const waveArr=new Uint8Array(an.fftSize);
+specCanvas.width=specCanvas.clientWidth||300;
+specCanvas.height=specCanvas.clientHeight||50;
+
+function loopAudio(){
+requestAnimationFrame(loopAudio);
+an.getByteFrequencyData(freqArr);
+an.getByteTimeDomainData(waveArr);
+
+// Calcula a amplitude física real da onda (sensível até a sussurros)
+let somaDesvio=0,maxFreqIndex=0,maxFreqVal=0;
+for(let i=0;i<waveArr.length;i++){
+const desvio=Math.abs(waveArr[i]-128);
+if(desvio>somaDesvio)somaDesvio=desvio;
+}
 for(let i=0;i<bLen;i++){
-const v=dArr[i];
-if(v>maxVal)maxVal=v;
-if(i<15)grave+=v;else if(i<45)medio+=v;else agudo+=v;
-if(v>5){
-specCtx.fillStyle=`hsl(${180-(v/255)*180},100%,${20+(v/255)*60}%)`;
-specCtx.fillRect(w-1,h-(i*sH),1,sH+1);
+if(freqArr[i]>maxFreqVal){maxFreqVal=freqArr[i];maxFreqIndex=i;}
+}
+
+// Desenha a onda e o espectro em tempo real
+const w=specCanvas.width,h=specCanvas.height;
+specCtx.drawImage(specCanvas,-2,0);
+specCtx.fillStyle='#020406';
+specCtx.fillRect(w-2,0,2,h);
+
+const alturaBarra=Math.min(h,(somaDesvio/60)*h);
+const corHue=Math.max(0,180-(somaDesvio*3));
+specCtx.fillStyle=`hsl(${corHue},100%,55%)`;
+specCtx.fillRect(w-2,h-alturaBarra,2,alturaBarra);
+
+// Dispara resposta EVP com qualquer ruído acima do silêncio (desvio > 4)
+if(somaDesvio>4){
+audioPeakActive=true;
+lastAudioPeakTime=Date.now();
+const tomPercent=(maxFreqIndex/bLen)*100;
+decodificarOnda(somaDesvio*2,tomPercent);
+}else if(Date.now()-lastAudioPeakTime>1000){
+audioPeakActive=false;
 }
 }
-const mediaGeral=(grave+medio+agudo)/bLen;
-if(mediaGeral>18||maxVal>95){
-audioPeakActive=true;lastAudioPeakTime=Date.now();
-decodificarOnda(grave/15,medio/30,agudo/83,maxVal);
-}else if(Date.now()-lastAudioPeakTime>1000){audioPeakActive=false;}
-}
-draw();
+loopAudio();
 }
 
 async function detectFrame(){
 if(!isRunning)return;
-const st=performance.now(),preds=await model.detect(video,5,minConfidence),et=performance.now();
-fpsCounter.textContent=Math.round(1000/(et-st))+' FPS';
+const preds=await model.detect(video,5,minConfidence);
 ctx.clearRect(0,0,overlay.width,overlay.height);
 let found=false;
 preds.forEach(p=>{
